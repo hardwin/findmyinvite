@@ -1,7 +1,9 @@
 import './scene-uploads.css';
-import {Check,Upload,UserRound,UsersRound} from 'lucide-react';
+import {Check,UserRound,UsersRound} from 'lucide-react';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {PHOTO_ACCEPT} from '../../shared/template-image.mjs';
+import {SceneFilePicker} from './SceneFilePicker';
+import {SceneChatGPT} from './SceneChatGPT';
+import type {Portraits} from './SceneReferences';
 import {videoCustomerMessage} from '../../shared/video-customer-message.mjs';
 import {privateVideoFile} from './private-file';
 import {videoRequest} from './request';
@@ -9,6 +11,7 @@ import {TransferProgress} from './TransferProgress';
 
 type Props={
  slot:string; label:string; index:number; count:number; reference?:string; prompt:string;
+ roles:string[]; portraits:Portraits; onEditReferences:()=>void;
  selected?:{id:string;mode:string}; selectedURL?:string; subject:string; checkedId?:string;
  pending?:{id:string;url:string;localId?:string}; busy:boolean; uploadError?:string; onClearError:()=>void;
  savedPhotoError:boolean; onReloadPhoto:()=>void;
@@ -18,13 +21,10 @@ type Props={
 type CutoutState={ready:boolean;failed?:boolean;started?:boolean};
 const endpoint='/api/video-personalise?action=';
 export function SceneUploadCard(p:Props){
- const [message,setMessage]=useState(''),[manual,setManual]=useState(false),[copied,setCopied]=useState(false);
+ const [message,setMessage]=useState(''),[guideOpen,setGuideOpen]=useState(false);
  const [image,setImage]=useState(''),[cutoutError,setCutoutError]=useState(''),[retry,setRetry]=useState(0);
  const [loadedURL,setLoadedURL]=useState(''),[brokenURL,setBrokenURL]=useState('');
- const [sampleHelp,setSampleHelp]=useState(false),[sampleCopied,setSampleCopied]=useState(false);
- const sampleField=useRef<HTMLInputElement>(null);
- const fileInput=useRef<HTMLInputElement>(null);
- const promptBox=useRef<HTMLTextAreaElement>(null),lock=useRef(false);
+ const lock=useRef(false);
  const [saving,setSaving]=useState(false);
  const [confirmedId,setConfirmedId]=useState('');
  const [personal,setPersonal]=useState(p.checkedId==='choosing-studio'?false:!!p.pending||!!p.selected||p.checkedId==='choosing-upload');
@@ -53,15 +53,6 @@ export function SceneUploadCard(p:Props){
   };
   void check(true);return stop;
  },[uploadId,retry]);
- async function copy(){
-  try{await navigator.clipboard.writeText(p.prompt);setCopied(true);}
-  catch{setManual(true);requestAnimationFrame(()=>{promptBox.current?.focus();promptBox.current?.select();});}
- }
- async function copySample(){
-  if(!p.reference)return;
-  try{await navigator.clipboard.writeText(new URL(p.reference,location.origin).href);setSampleCopied(true);}
-  catch{sampleField.current?.focus();sampleField.current?.select();}
- }
  const choice=uploadId&&image?{id:uploadId,mode:'cutout' as const}:undefined;
  const reviewId=uploadId||p.selected?.id;
  const confirmed=!!reviewId&&confirmedId===reviewId;
@@ -110,22 +101,12 @@ export function SceneUploadCard(p:Props){
     <span>My photo</span>{personal&&<Check className="vp-pick-check" aria-hidden="true"/>}
    </button>
   </div>;
- const instructions=<ol className="vp-image-instructions">
-   {p.reference&&<li>Download the drawing for this scene.<div><a className="vp-sample-link" href={p.reference} download onClick={e=>{if(/Instagram/i.test(navigator.userAgent)){e.preventDefault();setSampleHelp(true);}}}>Download style sample</a></div>{sampleHelp&&<div className="vp-sample-help"><p>Copy this sample link and open it in Safari or Chrome to save the drawing.</p><input aria-label="Style sample link" ref={sampleField} readOnly value={new URL(p.reference,location.origin).href} onFocus={e=>e.target.select()}/><button type="button" onClick={copySample}>{sampleCopied?'Link copied':'Copy sample link'}</button></div>}</li>}
-   <li>In <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT</a>, attach a photo of the <strong>{p.subject}</strong> first{p.reference?', then the style sample':''}. Paste the prompt and send it.
-    <div><button type="button" onClick={copy}>{copied?'Prompt copied':'Copy ChatGPT prompt'}</button></div>
-    <details open={manual||undefined}><summary>Show prompt</summary><textarea aria-label="Scene prompt" ref={promptBox} readOnly value={p.prompt} rows={5}/></details>
-   </li>
-   <li>Save the picture from ChatGPT, then upload it here.</li>
-  </ol>;
- const uploadButton=<button type="button" className={'vp-upload-button'+(hasUpload?' vp-replace-picture':'')} disabled={p.busy||saving} onClick={()=>fileInput.current?.click()}>
-  <Upload size={16} aria-hidden="true"/>{hasUpload?'Replace picture':'Add picture from ChatGPT'}
- </button>;
+ const canCreate=p.roles.length>0&&p.roles.every(role=>!!p.portraits[role]);
+ const instructions=<SceneChatGPT slot={p.slot} roles={p.roles} portraits={p.portraits} sample={p.reference} prompt={p.prompt} onEdit={p.onEditReferences} onCreate={()=>pick(true)}/>;
+ const uploadButton=<SceneFilePicker label={hasUpload?'Replace picture':'Add picture from ChatGPT'} secondary={hasUpload} disabled={p.busy||saving} onPick={file=>{
+  pick(true);setConfirmedId('');setMessage('');void p.onUpload(file);
+ }}/>;
  return <article className="vp-scene-upload" aria-label={p.label} aria-busy={saving} inert={saving}>
-  <input ref={fileInput} className="vp-picker-input" hidden aria-label={'Upload '+p.label} type="file" accept={PHOTO_ACCEPT} disabled={p.busy||saving} onChange={async e=>{
-   const input=e.currentTarget,file=input.files?.[0];
-   if(file){setConfirmedId('');setMessage('');try{await p.onUpload(file);}finally{input.value='';}}
-  }}/>
   <p className="vp-eyebrow">Scene {p.index+1} of {p.count}</p><h3>{p.label}</h3>
   {hasUpload?<section ref={resultPanel} tabIndex={-1} className="vp-scene-result" aria-label={'Image review for '+p.label}>
    {processing&&<div className="vp-scene-progress" role="progressbar" aria-label={progressLabel}><TransferProgress label={progressLabel}/></div>}
@@ -148,9 +129,9 @@ export function SceneUploadCard(p:Props){
     {message&&<p role="alert">{message}</p>}
    </>}
   </section>:artwork}
-  {personal&&(hasUpload?<details className="vp-upload-guide"><summary>Upload instructions</summary>{instructions}</details>:instructions)}
+  {(personal||canCreate)&&(hasUpload?<details className="vp-upload-guide" onToggle={e=>setGuideOpen(e.currentTarget.open)}><summary>Upload instructions</summary>{guideOpen&&instructions}</details>:instructions)}
   <div className="vp-scene-tools">
-   {personal&&(!hasUpload||stage==='review')&&uploadButton}
+   {(!hasUpload||stage==='review')&&uploadButton}
    {hasUpload&&stage!=='review'&&<button type="button" disabled={p.busy} onClick={()=>pick(false)}>Use our drawing</button>}
    {p.index>0&&<button type="button" disabled={p.busy} onClick={p.onBack}>Previous scene</button>}
    {!personal&&<button type="button" className="vp-primary" disabled={p.busy} onClick={()=>void next()}>{saving?'Saving…':'Next'}</button>}

@@ -1,5 +1,4 @@
 
-.vp-sample-help input{width:100%;min-width:0;box-sizing:border-box}
 .vp-scene-save{color:var(--vp-muted);font-size:.85rem;margin:0 0 .45rem}
 .vp-upload-intro{margin:0 0 1rem;max-width:44rem;line-height:1.5}
 .vp-scene-upload{margin:0 0 1rem;padding:clamp(.9rem,3vw,1.4rem);border:1px solid #e2d0c1;border-radius:1rem;background:#fff9f1;color:#302532}
@@ -12,17 +11,23 @@
 .vp-choice-art svg{width:2.5rem;height:2.5rem;color:#b69885}
 .vp-image-choices button>span:last-of-type{display:block;padding:.65rem .2rem}
 .vp-image-choices .vp-pick-check{position:absolute;top:.5rem;left:.5rem;width:1.4rem;height:1.4rem;padding:.15rem;border:2px solid white;border-radius:50%;background:#9e2865;color:white}
-.vp-image-instructions{margin:1rem 0 0;padding-left:1.4rem;line-height:1.5}
-.vp-image-instructions li{margin:0 0 .95rem;padding-left:.15rem}
-.vp-image-instructions li::marker{color:#842251;font-weight:700}
 .vp-scene-upload a,.vp-scene-upload summary{color:#842251}
-.vp-image-instructions button,.vp-sample-link,.vp-upload-button{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:44px;max-width:100%;margin:.45rem 0 0;padding:.45rem 1rem;border:1px solid #d9cbd3;border-radius:2rem;background:white;color:#482c3a;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
-.vp-image-instructions details{margin:.45rem 0}
-.vp-image-instructions summary{cursor:pointer}
-.vp-image-instructions textarea{width:100%;margin-top:.5rem;box-sizing:border-box}
-.vp-form .vp-scene-upload button.vp-upload-button{background:#93245d;color:white;border-color:#93245d}
-.vp-form .vp-scene-upload .vp-picker-input[hidden]{display:none}
-.vp-upload-button:focus-visible,.vp-image-choices button:focus-visible{outline:3px solid #72204b;outline-offset:2px}
+.vp-sample-link,.vp-form .vp-file-picker{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:.45rem;min-height:44px;max-width:100%;padding:.45rem .85rem;border:1px solid #d9cbd3;border-radius:2rem;background:white;color:#70204b;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
+.vp-form .vp-file-picker{position:relative;overflow:hidden;isolation:isolate;background:#93245d;color:white;border-color:#93245d;text-align:center;touch-action:manipulation}
+.vp-form .vp-file-picker.vp-file-secondary{background:white;color:#70204b;border-color:#d9cbd3}
+.vp-form .vp-file-picker input[type=file]{position:absolute;inset:0;z-index:1;width:100%;height:100%;min-height:0;opacity:0;cursor:pointer;margin:0;padding:0;touch-action:manipulation}
+.vp-file-picker:has(:disabled){opacity:.6}
+.vp-file-picker:focus-within,.vp-image-choices button:focus-visible{outline:3px solid #72204b;outline-offset:2px}
+.vp-reference-setup{margin:0 0 1rem;padding:.8rem;border:1px solid #e2d0c1;border-radius:1rem;background:white}
+.vp-form .vp-reference-setup>button{display:flex;align-items:center;justify-content:space-between;width:100%;padding:.35rem .15rem;text-align:left;border:0;border-radius:0;font-weight:700;min-height:44px}
+.vp-reference-roles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr));gap:.65rem;max-width:30rem}
+.vp-reference-roles>div{display:grid;align-content:start;justify-items:start;gap:.45rem}
+.vp-reference-roles img{width:4rem;height:4rem;object-fit:cover;border-radius:.5rem}
+.vp-chatgpt{max-width:30rem;margin:1rem 0}
+.vp-form .vp-chatgpt p,.vp-form .vp-reference-setup p{margin:.4rem 0 .7rem;line-height:1.45}
+.vp-chatgpt summary{cursor:pointer;padding:.6rem 0;min-height:44px}
+.vp-chatgpt textarea{margin-top:.5rem}
+.vp-create-image{display:inline-flex;align-items:center;gap:.5rem;min-height:44px}
 .vp-scene-tools{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin-top:1rem}
 .vp-scene-tools:empty{display:none}
 .vp-scene-tools button{min-height:44px}
@@ -87,8 +92,6 @@
 .vp-result-actions {display:flex;align-items:center;flex-wrap:wrap;gap:.5rem}
 .vp-form .vp-upload-guide {max-width:30rem;margin:.5rem 0 0}
 .vp-form .vp-upload-guide>summary {min-height:44px;align-content:center}
-.vp-scene-tools .vp-upload-button,.vp-result-actions .vp-upload-button {margin:0}
-.vp-form .vp-scene-upload button.vp-replace-picture {background:white;border-color:#d9cbd3;color:#70204b}
 @media(prefers-reduced-motion:reduce) {
  .vp-scene-progress .fmi-transfer-ring {animation:none}
 }

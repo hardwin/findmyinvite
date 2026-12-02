@@ -25,6 +25,7 @@ export function sceneRoles(definition,scene){
  const people=definition.characterProfile?.poses.find(p=>p.slot===scene.slot)?.people;
  if(people)return people;
  if(['bride','groom','child'].includes(scene.slot))return [scene.slot];
+ if(definition.design==='oonjal'&&scene.slot==='swing')return ['bride'];
  if(['couple','opening','reveal'].includes(scene.slot))return ['bride','groom'];
  return [];
 }
@@ -32,12 +33,12 @@ export function sceneSubject(definition,scene,names={}){
  return sceneRoles(definition,scene).map(role=>names[role]?role+' ('+names[role]+')':role).join(' and ')||scene.label;
 }
 export function sceneUploadPrompt(definition,scene,hasReference,names={}){
- const subject=sceneSubject(definition,scene,names),couple=sceneRoles(definition,scene).length===2;
+ const roles=sceneRoles(definition,scene),subject=sceneSubject(definition,scene,names);
  return [
   'Create one illustration for the “'+scene.label+'” scene of '+definition.name+'. Show only the '+subject+'.',
-  'Image 1 is my personal '+(couple?'couple photo':'photo')+'. Use it for facial likeness, natural body proportions, relative height, gaze, expression and hair.'+(couple?' Preserve which person is which and their interaction within the template couple pose.':' Keep the same person throughout.'),
-  hasReference?'Image 2 is the style sample. Match its complete character pose, exact outfit, colours, accessories, illustration style, lighting and framing. Use only its wardrobe.':'Match the invitation illustration style and scene framing.',
-  'Draw every visible body part and held prop within the sample crop. Preserve the aspect ratio. Return a single PNG with a transparent background, without lettering, scenery or a watermark.'
+  'Use the labeled '+(roles.length?roles.join(' and ')+' reference photos':'personal photo')+' for facial likeness, natural body proportions, gaze, expression and hair.'+(roles.length===2?' Keep each face with its labeled person and preserve their relative proportions and natural interaction within the sample couple pose.':''),
+  hasReference?'Use the panel labeled Style sample for the complete character pose, exact outfit, colours, accessories, illustration style, lighting, crop and aspect ratio. Use only its wardrobe.':'Match the invitation illustration style and scene framing.',
+  'Draw the complete visible figures and held props. Return only the finished illustration as a single transparent PNG, without the reference panels, labels, instructions or scenery.'
  ].join('\n\n');
 }
 

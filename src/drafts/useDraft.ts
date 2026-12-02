@@ -42,7 +42,7 @@ export function useDraft(kind:DraftKind,templateId:string){
    // A legacy template draft is offered through its own stable URL; never overwrite it with a new one.
    if(!requested&&!assistedOrder()&&!params.has('new')){
     const saved=localDrafts(owner).filter(x=>x.kind===kind&&x.templateId===templateId).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
-    const inPhotos=saved.filter(x=>x.owner===owner&&kind==='video'&&x.payload?.photoWorkflow==='scene-uploads'&&x.payload?.formStepId==='characters'&&x.payload?.sceneUploadSlot&&(Object.keys(x.payload.sceneChecks||{}).length||Object.keys(x.payload.pending||{}).length));
+    const inPhotos=saved.filter(x=>x.owner===owner&&kind==='video'&&x.payload?.photoWorkflow==='scene-uploads'&&x.payload?.formStepId==='characters'&&x.payload?.sceneUploadSlot&&(Object.keys(x.payload.sceneChecks||{}).length||Object.keys(x.payload.pending||{}).length||Object.values(x.payload.references||{}).some((r:any)=>r?.id)));
     d=params.get('resume')==='1'?saved[0]||null:inPhotos.length===1?inPhotos[0]:null;
     if(d){requested=d.id;history.replaceState(history.state,'',draftHref(d));}
    }

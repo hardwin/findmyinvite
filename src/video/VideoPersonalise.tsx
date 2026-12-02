@@ -8,7 +8,8 @@ import {canonicalMusicId,libraryMusicUrl} from '../../shared/music-selection.mjs
 import {claimMusic,watchMusic} from '../templates/music-focus';
 import {invitationNames} from '../../shared/draft-display.mjs';
 import {assistedOrder,assistHeaders} from './assist';
-import {SCENE_UPLOAD_WORKFLOW,sceneUploadPrompt,uploadScenes,uploadedEveryScene,uploadReference,sceneSubject,sceneChoiceReady,studioCoupleLayer} from '../../shared/scene-uploads.mjs';
+import {SCENE_UPLOAD_WORKFLOW,sceneUploadPrompt,uploadScenes,uploadedEveryScene,uploadReference,sceneRoles,sceneSubject,sceneChoiceReady,studioCoupleLayer} from '../../shared/scene-uploads.mjs';
+import {SceneReferences,type SceneReferencesMap} from './SceneReferences';
 import {SceneUploadCard} from './SceneUploadCard';
 import {VideoDelivery} from './VideoDelivery';
 import {FeedbackProvider,ActionBar,BusyNotice,useEditorIssue,useEditorViewport,useComfortableFieldFocus,useToastHeight,type EditorAction} from './editor-ui';
@@ -29,13 +30,12 @@ import {videoRequest as templateApi,interrupted} from './request';
 import {usesOriginalOonjalAudio,usesOriginalWereNextAudio,usesOriginalAnbilAvanAudio} from '../../shared/music-selection.mjs';
 import {trackProduct} from '../product-analytics';
 import {readSession} from '../auth-session';
-import {optimise,PHOTO_ACCEPT} from '../../shared/template-image.mjs';
+import {optimise} from '../../shared/template-image.mjs';
 import {upload} from '@vercel/blob/client';
 import AuthModal from '../AuthModal';
 import type {VideoMasterManifest,VideoPersonalization,VideoRenderJob,CharacterProfile} from './types';
 import {VideoCheckout} from './VideoCheckout';
 import {useCheckoutPurchase} from './BlackFridayOffer';
-import type {CharacterReferences} from './CharacterPanel';
 import {checkoutVideo,applyVideoPromo,videoPurchase,type VideoPurchase} from './checkout';
 import {FloatingPreview} from './FloatingPreview';
 import {VIDEO_FORM_VERSION,videoStepId,legacyVideoStep,activeVideoContent,activePending,videoRenderChanged} from '../../shared/video-editor-flow.mjs';
@@ -60,7 +60,7 @@ function VideoEditor(){
  const [personalPhotosEnabled,setPersonalPhotosEnabled]=useState(false),[photoError,setPhotoError]=useState('');
  const [sceneUploadIssue,setSceneUploadIssue]=useState<{slot:string;message:string}|null>(null);
  const [photoLoadAttempt,setPhotoLoadAttempt]=useState(0);
- const [references,setReferences]=useState<CharacterReferences>({}),[sceneIndex,setSceneIndex]=useState(0),[sceneChecks,setSceneChecks]=useState<Record<string,string>>({});
+ const [references,setReferences]=useState<SceneReferencesMap>({}),[sceneIndex,setSceneIndex]=useState(0),[sceneChecks,setSceneChecks]=useState<Record<string,string>>({});
  const selectedVersion=isVersionedVideo(templateId)?videoNewOrSavedVersion(templateId,draft.initial):undefined;
  const designerPlate=templateId==='film-oonjal-v1'&&selectedVersion===3;
  const definition=(()=>{try{return videoDefinition(templateId,selectedVersion) as EditorDefinition;}catch{return null;}})();
@@ -93,7 +93,7 @@ function VideoEditor(){
  const [previewAttempt,setPreviewAttempt]=useState(0);
  const [loadedPhotoKey,setLoadedPhotoKey]=useState(''),[musicURL,setMusicURL]=useState('');const previewAudio=useRef<HTMLAudioElement>(null);
  useEffect(()=>{const audio=previewAudio.current;return audio?watchMusic(audio,()=>setPlaying(false)):undefined;},[config]);
- const activeContent=useMemo(()=>activeVideoContent(content,personalPhotosEnabled) as VideoPersonalization,[content,personalPhotosEnabled,references]);
+ const activeContent=useMemo(()=>activeVideoContent(content,personalPhotosEnabled) as VideoPersonalization,[content,personalPhotosEnabled]);
  const visiblePending=useMemo(()=>activePending(pending,personalPhotosEnabled) as typeof pending,[pending,personalPhotosEnabled]);
  const personalReady=!personalPhotosEnabled||uploadedEveryScene(definition,content.photos,sceneChecks)&&!Object.keys(visiblePending).some(k=>k!=='__music');
  const sceneCard=photoSlots[sceneIndex]||photoSlots[0];
@@ -199,15 +199,28 @@ function VideoEditor(){
  }
  async function togglePlayback(){if(playing){setPlaying(false);return;}const r=renderer.current;if(!r)return;const at=frame===totalFrames-1?0:frame;if(at!==frame){setFrame(at);frameRef.current=at;}try{audioController.current?.start();await r.setPlayback?.(true,at);setPlaying(true);}catch{setPreviewError('Tap Load preview to allow video playback on this device, then press Play.');}}
  async function run(task:()=>Promise<void>,report:(message:string)=>void=setError){if(busy)return;setBusy(true);setError('');try{await task();}catch(e){report((e as Error).message);}finally{setBusy(false);}}
- async function uploadStaged(localId:string,slot?:string){
-  const processed=await localMediaFile(localId),kind=slot?'image':'audio';await draft.flush();const reserved=await templateApi<{id:string;pathname:string}>(API+'?action=reserve',{kind,templateId,invitationId,...(slot?{sceneSlot:slot}:{})});const token=await templateToken();
+ async function uploadMedia(processed:File,kind:'image'|'audio',slot?:string){
+  await draft.flush();const reserved=await templateApi<{id:string;pathname:string}>(API+'?action=reserve',{kind,templateId,invitationId,...(slot?{sceneSlot:slot}:{})});const token=await templateToken();
   if(config?.localUploads){const response=await fetch(API+'?action=local-upload&id='+reserved.id,{method:'POST',headers:{...assistHeaders(),Authorization:'Bearer '+token,'Content-Type':processed.type},body:processed});if(!response.ok)throw Error((await response.json()).error||'Upload failed.');}
   else{await upload(reserved.pathname,processed,{access:'private',handleUploadUrl:API+'?action=upload',headers:{...assistHeaders(),Authorization:'Bearer '+token},multipart:processed.size>4*1048576});await templateApi(API+'?action=complete&id='+reserved.id,{});}
+  return reserved.id;
+ }
+ async function saveReference(role:string,file:File){
+  const processed=await optimise(file,'image');
+  await saveDraft();
+  const id=await uploadMedia(processed,'image');
+  if(draft.getRecord()?.id!==invitationId||draft.getRecord()?.owner!==owner)return;
+  const latest=payloadRef.current,updated={...latest.references,[role]:{id,identity:'single'}};
+  const next={...latest,references:updated};
+  payloadRef.current=next;setReferences(updated);setTouched(true);draft.update(next,true);await draft.flush();
+ }
+ async function uploadStaged(localId:string,slot?:string){
+  const processed=await localMediaFile(localId),id=await uploadMedia(processed,slot?'image':'audio',slot);
   if(slot){
-   const latest=payloadRef.current,next={...latest,pending:{...latest.pending,[slot]:{id:reserved.id,localId,mode:'cutout' as const,optionId:undefined}}};
+   const latest=payloadRef.current,next={...latest,pending:{...latest.pending,[slot]:{id,localId,mode:'cutout' as const,optionId:undefined}}};
    payloadRef.current=next;draft.update(next,true);
-   setPending(p=>({...p,[slot]:{...p[slot],id:reserved.id}}));await draft.flush();
-  }else{setContent(c=>({...c,music:{mode:'upload',id:reserved.id}}));setPending(p=>{const next={...p};delete next.__music;return next;});}
+   setPending(p=>({...p,[slot]:{...p[slot],id}}));await draft.flush();
+  }else{setContent(c=>({...c,music:{mode:'upload',id}}));setPending(p=>{const next={...p};delete next.__music;return next;});}
  }
  async function addFile(file:File,slot?:string){if(!requireAccount())return;await run(async()=>{const processed=slot?await optimise(file,'image'):file;if(processed.size>(slot?1:20)*1048576)throw Error('This file is too large. Please choose a smaller file.');const localId=await stageMedia(processed,slot?'image':'audio'),url=await localMediaUrl(localId);setTouched(true);const p={id:'',localId,url,originalUrl:url,mode:'cutout' as const};setPending(current=>({...current,[slot||'__music']:p}));draft.update({...draftPayload(),pending:{...draftPayload().pending,[slot||'__music']:{id:'',localId,mode:'cutout'}}},true);await draft.flush();await uploadStaged(localId,slot);
   if(slot){const scene=master?.scenes.find(s=>s.id===(slot==='couple'?'closing':slot));if(scene){setPlaying(false);setFrame(scene.reviewFrame||scene.start+18);}}
@@ -290,15 +303,16 @@ function VideoEditor(){
  {current.id==='characters'&&photoSlots.length>0&&<section className="vp-personal-photos" id="personal-photos">
   {owner!=='guest'&&draft.status&&<p className="vp-scene-save" role="status">{draft.status}</p>}
   <p className="vp-upload-intro">Keep the template drawing or add a picture you make in ChatGPT for each scene.</p>
-  {personalPhotosEnabled&&(owner==='guest'?<p>Sign in to save each image as you go.</p>:sceneCard&&<SceneUploadCard
+  {personalPhotosEnabled&&(owner==='guest'?<p>Sign in to save each image as you go.</p>:sceneCard&&<SceneReferences key={owner+'/'+invitationId} references={references} roles={[...new Set<string>(photoSlots.flatMap(scene=>sceneRoles(definition,scene)))]} onSave={saveReference}>{(portraits,editReferences)=><SceneUploadCard
    key={[invitationId,sceneCard.slot,pending[sceneCard.slot]?.id,pending[sceneCard.slot]?.localId,content.photos[sceneCard.slot as keyof typeof content.photos]?.id].join('/')}
    slot={sceneCard.slot} label={sceneCard.label} index={sceneIndex} count={photoSlots.length}
+   roles={sceneRoles(definition,sceneCard)} portraits={portraits} onEditReferences={editReferences}
    reference={uploadReference(definition,sceneCard.slot,master)} prompt={sceneUploadPrompt(definition,sceneCard,!!uploadReference(definition,sceneCard.slot,master),content)}
    selected={content.photos[sceneCard.slot as keyof typeof content.photos]} selectedURL={photoURLs[sceneCard.slot]?.url} subject={sceneSubject(definition,sceneCard,content)} checkedId={sceneChecks[sceneCard.slot]}
    pending={pending[sceneCard.slot]} busy={busy} onUpload={file=>{setSceneUploadIssue(null);return addFile(file,sceneCard.slot);}} onRetryUpload={()=>retryUpload(sceneCard.slot)}
    uploadError={sceneUploadIssue?.slot===sceneCard.slot?sceneUploadIssue.message:undefined} onClearError={()=>setSceneUploadIssue(null)}
    savedPhotoError={!!photoError} onReloadPhoto={()=>setPhotoLoadAttempt(n=>n+1)}
-   onPick={personal=>{setTouched(true);setSceneChecks(prev=>({...prev,[sceneCard.slot]:personal?'choosing-upload':'choosing-studio'}));}} onBack={()=>setSceneIndex(Math.max(0,sceneIndex-1))} onNext={confirmScene}/>)}
+   onPick={personal=>{setTouched(true);setSceneChecks(prev=>({...prev,[sceneCard.slot]:personal?'choosing-upload':'choosing-studio'}));}} onBack={()=>setSceneIndex(Math.max(0,sceneIndex-1))} onNext={confirmScene}/>}</SceneReferences>)}
  </section>}
  {current.id==='music'&&<MusicLibraryPicker id="video-music-library" label="Background music" value={content.music.mode==='library'?libraryMusicUrl(content.music.id):content.music.mode==='upload'?'uploaded':''} onChange={value=>{setTouched(true);setContent(c=>({...c,music:value?{mode:'library',id:new URL(value,location.origin).searchParams.get('id')!}:{mode:'none'}}));}} disabled={busy} onBusyChange={setBusy} hint="Choose a soundtrack for both your preview and downloaded video." customUpload={<><label className="vp-choice">Your own song<input type="file" accept="audio/mpeg,audio/mp4,audio/wav,audio/aac,audio/ogg" disabled={busy||!config?.ready} onChange={e=>{const file=e.target.files?.[0];if(file)void addFile(file);e.target.value='';}}/></label>{pending.__music&&<button disabled={busy} onClick={()=>retryUpload('__music')}>Retry song upload</button>}{content.music.mode==='upload'&&<p><Check size={16}/> Your song is selected.</p>}</>}/>}
  {current.id==='review'&&<>{job?.status==='ready'&&!staleJob&&<div ref={downloadPanel}><VideoDelivery key={job.id} jobId={job.id}/></div>}<details className="vp-review-details"><summary><strong>{invitationNames(content)||'Invitation details'}</strong><small>{content.weddingDate||content.partyDate||content.eventDate}</small></summary><div className="vp-review-sections">{VIDEO_FORM.steps.filter(s=>s.questions.length).map(s=><details className="vp-summary" key={s.id}><summary>{s.title}<span>{s.id==='names'?invitationNames(content):s.id==='events'?content.weddingDate:''}</span></summary><dl>{s.questions.map(q=><div key={q.path}><dt>{q.label}</dt><dd>{String(content[q.path]||'—')}</dd></div>)}</dl><button onClick={()=>move(VIDEO_FORM.steps.indexOf(s))}>Edit {s.title.toLowerCase()}</button></details>)}</div></details><p className="vp-review-music">Music: {content.music.mode==='library'?config?.musicTracks.find(t=>t.id===canonicalMusicId(content.music.id))?.title||definition?.musicLabel||'Your chosen music':content.music.mode==='upload'?'Your song':'Silent'}. {VIDEO_FORM.steps.some(s=>s.id==='music')&&<button onClick={()=>move(VIDEO_FORM.steps.findIndex(s=>s.id==='music'))}>Edit music</button>}</p>{photoSlots.length>0&&<button type="button" onClick={openPhotos}>{personalPhotosEnabled?'Review scene images':'Change scene images'}</button>}{personalReady&&checkout}{personalReady&&<><label className="vp-choice"><input id="video-confirm" type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)}/>I’ve checked the names, dates and spellings.</label></>}{job?.status==='ready'&&staleJob&&<details><summary>Download previous MP4</summary><VideoDelivery key={job.id} jobId={job.id}/></details>}</>}
