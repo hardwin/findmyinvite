@@ -50,7 +50,9 @@ test('21 P1 occasion LPs live under /invitations/{slug}, not apex guest paths',a
  assert.equal(pages.includes('search volume'),false);
  assert.equal(sitemap.includes('vercel.app'),false);
  assert.equal([...sitemap.matchAll(/https:\/\/findmyinvite.com\/invitations\/[a-z0-9-]+/g)].length,41);
- assert.match(app,/path\.startsWith\('\/invitations'\)\?<OccasionLanding\/>:\/\^\\\/\[a-z0-9\]\[a-z0-9-\]\{2,47\}\$\/\.test\(path\)\?<PublicInvitation slug=\{path\.slice\(1\)}\/>/);
+ const landingRoute=app.indexOf("if(path.startsWith('/invitations'))page=<OccasionLanding/>");
+ const guestRoute=app.indexOf('<TemplateGuest slug={path.slice(1)}/>');
+ assert.ok(landingRoute>=0&&landingRoute<guestRoute,'Occasion pages must resolve before guest slugs');
  assert.match(app,/import OccasionLanding from '\.\/OccasionLanding'/);
  assert.equal(reserved.has('invitations'),true);
  assert.throws(()=>slugValue('invitations'));
@@ -69,10 +71,10 @@ test('21 P1 occasion LPs live under /invitations/{slug}, not apex guest paths',a
  assert.match(noindex.source,/invitations\(\?:\/\.\*\)\?\$/);
  const landing=await readFile(new URL('../src/OccasionLanding.tsx',import.meta.url),'utf8');
  assert.match(landing,/ctaHref\(page\)/);
- assert.match(landing,/templatesHref\(otherTier\)/);
+ assert.match(landing,/href=\{demoHref\(page\)\}/);
  assert.match(landing,/page\.h1/);
  assert.match(landing,/page\.cta/);
- assert.match(landing,/page\.switchCopy/);
+ assert.match(landing,/page\.hero/);
  assert.equal(landing.includes('PublicInvitation'),false);
 });
 test('20 live FMI design LPs share /invitations/{slug} HTML, sitemap, and catalog SKU CTAs',async()=>{

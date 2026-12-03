@@ -1,5 +1,5 @@
 import {resolveShare} from './share-details.mjs';
-import {injectShareMetadata,invitationMeta,originFrom} from './share-card.mjs';
+import {injectShareMetadata,invitationMeta,originFrom,deploymentOrigin} from './share-card.mjs';
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {HttpError,reserved} from './core.mjs';
@@ -37,10 +37,7 @@ export function writeNotFound(req,res){
 }
 export async function spaIndexHtml(req){
  try{return await readFile(join(process.cwd(),'dist/index.html'),'utf8');}catch{}
- const host=String(req.headers?.['x-forwarded-host']||req.headers?.host||process.env.VERCEL_URL||'findmyinvite.com').split(',')[0].trim();
- const proto=String(req.headers?.['x-forwarded-proto']||'https').split(',')[0].trim();
- const origin=/^[a-z0-9.-]+$/i.test(host)?(proto==='http'?'http':'https')+'://'+host:'https://findmyinvite.com';
- const response=await fetch(origin+'/index.html');
+ const response=await fetch(deploymentOrigin(req)+'/index.html',{redirect:'error'});
  if(!response.ok)throw new HttpError(503,'Invitation page is unavailable.');
  return response.text();
 }

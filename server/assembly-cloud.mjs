@@ -1,4 +1,4 @@
-import {digest,loadStory,saveStory,validateManifest} from './assembly-story-session.mjs';
+import {digest,loadStory as loadStoryDefault,saveStory as saveStoryDefault,validateManifest} from './assembly-story-session.mjs';
 import {assertSceneReplacementAllowed} from './assembly-segmented-video.mjs';
 import {reviseSegmentMotion} from './assembly-storyboard-astra.mjs';
 import {HttpError,templates as deployedTemplates} from './core.mjs';
@@ -240,7 +240,10 @@ export async function flushCloudLaunches(){
  await Promise.all(pendingLaunches.splice(0,pendingLaunches.length));
 }
 
-export async function startCloudTemplate1Job(rawInput,{env=process.env,fetchImpl=fetch,launchImpl=defaultLaunchSandbox}={}){
+export async function startCloudTemplate1Job(rawInput,{
+ env=process.env,fetchImpl=fetch,launchImpl=defaultLaunchSandbox,
+ loadStory=loadStoryDefault,saveStory=saveStoryDefault
+}={}){
  if(!cloudAssemblyEnabled(env)){
   throw new HttpError(503,'Cloud Assembly is not configured ('+cloudMissing(env).join(', ')+').');
  }

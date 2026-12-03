@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import sharp from 'sharp';
 import handler from '../api/template-share.mjs';
 import {templateShareRequest,templateShareOrigin,publicTemplateAsset,templateShareData,resolveTemplateShare,injectTemplateShareMetadata} from '../server/template-share.mjs';
-import {renderTemplateShareImage} from '../server/template-share-image.mjs';
+import {renderTemplateShareImage,launchShareBrowser} from '../server/template-share-image.mjs';
 import {templateShareUrl,templateShareImagePath} from '../shared/template-sharing.mjs';
 import {templateShareCardHtml} from '../shared/template-share-card.mjs';
 
@@ -66,6 +66,7 @@ test('public HTML/image handlers work for crawlers and HEAD without session cred
   if(parsed.hostname==='database.test'){assert.equal(options.headers.Authorization,'Bearer TEST-SERVICE-ONLY');return Response.json([]);}
   assert.ok(!options?.headers?.authorization&&!options?.headers?.cookie);
   assert.equal(parsed.hostname,'127.0.0.1');
+  if(parsed.pathname==='/index.html')return new Response(await readFile(new URL('../index.html',import.meta.url)));
   if(parsed.pathname===row.poster)return new Response(await readFile(new URL('../public'+row.poster,import.meta.url)),{headers:{'Content-Type':'image/jpeg'}});
   throw Error('Unexpected fetch: '+url);
  };
@@ -112,8 +113,7 @@ test('website prices follow the public catalogue response',async()=>{
 });
 
 test('rupee glyph comes from the bundled font rather than host-system fallback',async()=>{
- const {chromium}=await import('playwright-core');
- const browser=await chromium.launch({headless:true});
+ const browser=await launchShareBrowser();
  try{
   const page=await browser.newPage(),assets={};
   for(const [key,file] of [['regular','montserrat-static-400'],['bold','montserrat-static-700']]){
@@ -121,9 +121,9 @@ test('rupee glyph comes from the bundled font rather than host-system fallback',
   }
   for(const [key,weight] of [['currencyRegular',400],['currencyBold',700]])assets[key]='data:font/ttf;base64,'+(await readFile(new URL('../public/assets/fonts/share/noto-sans-rupee-'+weight+'.ttf',import.meta.url))).toString('base64');
   await page.setContent(templateShareCardHtml(templateShareData(row,'video'),assets));
-  await page.locator('.price,.original').evaluateAll(elements=>elements.forEach(el=>{el.textContent='₹';}));
+  await page.$$eval('.price,.original',elements=>elements.forEach(el=>{el.textContent='₹';}));
   await page.evaluate(()=>document.fonts.ready);
-  const cdp=await page.context().newCDPSession(page);await cdp.send('DOM.enable');await cdp.send('CSS.enable');
+  const cdp=await page.createCDPSession();await cdp.send('DOM.enable');await cdp.send('CSS.enable');
   const {root}=await cdp.send('DOM.getDocument');
   for(const selector of ['.price','.original']){
    const {nodeId}=await cdp.send('DOM.querySelector',{nodeId:root.nodeId,selector});

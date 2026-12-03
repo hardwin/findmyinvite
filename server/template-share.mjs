@@ -8,13 +8,7 @@ import {TEMPLATE_SHARE_DESIGN_VERSION,templateShareCardHtml} from '../shared/tem
 
 const catalogues=new Map();
 const designRevision=createHash('sha256').update(TEMPLATE_SHARE_DESIGN_VERSION+templateShareCardHtml.toString()).digest('hex');
-export function templateShareOrigin(req){
- if(process.env.VERCEL_ENV==='production')return 'https://findmyinvite.com';
- if(process.env.VERCEL&&/^[a-z0-9.-]+$/i.test(process.env.VERCEL_URL||''))return 'https://'+process.env.VERCEL_URL;
- const port=req.socket?.localPort;
- if(!process.env.VERCEL&&Number.isInteger(port)&&port>0&&port<65536)return 'http://127.0.0.1:'+port;
- return 'https://findmyinvite.com';
-}
+export {deploymentOrigin as templateShareOrigin} from './share-card.mjs';
 export function publicTemplateAsset(value){
  return typeof value==='string'&&!value.includes('..')&&(/^\/assets\/[a-z0-9_/.@-]+$/i.test(value)||/^\/api\/template-media\?id=[a-f0-9-]{36}$/.test(value));
 }

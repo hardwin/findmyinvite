@@ -24,7 +24,7 @@ test('public thumbnails use named demo media only for the matching published ver
  fixture(t,()=>structuredClone(rows));
  const r=await request(templates,'/api/templates?action=public');
  assert.equal(r.code,200);assert.equal(r.body.templates[0].thumbnail,media.poster);
- assert.deepEqual(r.body.templates.slice(1),rows.slice(1));assert.equal(rows[0].thumbnail,'/original.webp');
+ assert.deepEqual(r.body.templates.slice(1),[{...rows[1],basePaise:0},{...rows[2],basePaise:19900}]);assert.equal(rows[0].thumbnail,'/original.webp');
 });
 test('GST quote comes from central config and no gateway secret is public',async t=>{fixture(t,u=>u.pathname.endsWith('/website_offer')?[{tax_bps:1800,tax_label:'GST'}]:[]);const r=await request(payments,'/api/payments?action=v2-config');assert.equal(r.code,200);assert.equal(r.body.quote.totalPaise,23482);assert.equal(r.body.quote.taxPaise,3582);assert.equal(r.body.configured,true);assert.equal(JSON.stringify(r.body).includes('fixture-secret'),false);});
 test('absent tax treatment disables checkout',async t=>{fixture(t,()=>[]);const r=await request(payments,'/api/payments?action=v2-config');assert.equal(r.body.configured,false);assert.equal(r.body.quote,null);});

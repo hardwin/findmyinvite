@@ -65,12 +65,6 @@ async function request(url,opts={}){
  return res;
 }
 
-const WIRE={
- last:'Edit this pin into a romantic closing frame: same two people (man in white shirt, woman in magenta dress with purple flower in hair), modern 2D watercolor paper-texture. Facing each other, holding both hands, CLEAR eye contact. Cream handmade paper, magenta and sage washes. Soft non-IP. Absolutely no text, no letters, no watermark, no labels.',
- heroStill:'Edit into hero invitation still: same couple SMALL at BOTTOM (~20% height), looking at each other with CLEAR eye contact, holding hands. Man white shirt, woman magenta dress + purple flower in hair. CENTER and UPPER ~70% EMPTY cream watercolor sky for text. Thin ornamental watercolor borders 8–12% inset only — no thick curtains or pillars. Paper texture, pigment drips under couple. Soft romantic modern 2D watercolor. Soft non-IP. 9:16.',
- heroVideo:'static camera, couple looks at each other, blink, hair/clothes slight wind sway, petals fall, no body/hand acting, no zoom, watercolor paper ambient flicker only'
-};
-
 test('Template 1 default first still demands a frame-filling fortune door',()=>{
  const p=buildPrompts();
  assert.equal(p.first.startsWith(DOOR_STILL_PREFIX),true);
@@ -82,7 +76,12 @@ test('Template 1 default first still demands a frame-filling fortune door',()=>{
  assert.match(p.opening,/FILL the entire frame/);
  assert.match(p.opening,/Save the Date/);
  assert.ok(p.opening.includes(OPENING_SAVE_THE_DATE));
- for(const key of Object.keys(WIRE))assert.equal(p[key],WIRE[key],key);
+ assert.match(p.last,/side by side.*facing the same direction/);
+ assert.match(p.last,/shoes on/);
+ assert.match(p.last,/Absolutely no text/);
+ assert.match(p.heroStill,/side-by-side standing pose/);
+ assert.match(p.heroStill,/UPPER ~70% EMPTY/);
+ assert.match(p.heroVideo,/static camera.*no body\/hand acting.*no zoom/);
  for(const key of ['plate1','plate2']){
   assert.match(p[key],/BACKGROUND ONLY/);
   assert.match(p[key],/central 75–80%/);
@@ -145,7 +144,7 @@ test('BASE prompts keep slots; style-card fill + Astra JSON parse work',()=>{
 test('opening wrap injects SAVE THE DATE after the doors open if Astra drops it',()=>{
  const out=ensurePromptAffixes('opening','Vertical 9:16. FIRST: doors FILL the entire frame, hold ~1s → doors open from the handle, glide through garden.');
  assert.ok(out.includes(OPENING_SAVE_THE_DATE));
- assert.match(out,/doors open from the handle, after the reveal is complete at 6s/);
+ assert.match(out,/doors open from the handle, the HUMAN-FREE reveal opens automatically/);
  assert.equal(out.startsWith(OPENING_MOTION_PREFIX),true);
  assert.equal(out.endsWith(OPENING_MOTION_SUFFIX),true);
 });
@@ -303,9 +302,10 @@ test('runOpeningVideo sends image + last_frame at 15s and reads cost ticks',asyn
   if(url==='https://vidgen.x.ai/o.mp4')return {ok:true,status:200,arrayBuffer:async()=>mp4};
   throw new Error('unexpected '+url);
  };
- const result=await runOpeningVideo({firstDataUrl:'data:image/jpeg;base64,FIRST',lastDataUrl:'data:image/jpeg;base64,LAST',prompt:WIRE.opening,env:{XAI_API_KEY:'k'},fetchImpl,sleepImpl:async()=>{}});
+ const result=await runOpeningVideo({firstDataUrl:'data:image/jpeg;base64,FIRST',lastDataUrl:'data:image/jpeg;base64,LAST',prompt:'Open the door, reveal the names and glide toward the couple.',env:{XAI_API_KEY:'k'},fetchImpl,sleepImpl:async()=>{}});
  assert.deepEqual(posted.image,{url:'data:image/jpeg;base64,FIRST'});
  assert.deepEqual(posted.last_frame,{url:'data:image/jpeg;base64,LAST'});
+ assert.equal(posted.prompt,'Open the door, reveal the names and glide toward the couple.');
  assert.equal(posted.duration,15);
  assert.equal(posted.resolution,'720p');
  assert.equal(posted.model,'grok-imagine-video-1.5');

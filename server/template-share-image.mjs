@@ -18,12 +18,15 @@ async function embeddedAssets(){
  ].map(async([key,path,type])=>[key,'data:'+type+';base64,'+(await readFile(join(process.cwd(),'public',path))).toString('base64')])).then(Object.fromEntries).catch(error=>{assetsPromise=undefined;throw error;});
  return assetsPromise;
 }
+export async function launchShareBrowser(){
+ const executablePath=process.env.SHARE_CHROMIUM_PATH||(process.platform==='win32'?(await import('playwright-core')).chromium.executablePath().replace('chromium-','chromium_headless_shell-').replace(/chrome\.exe$/,'headless_shell.exe'):await chromium.executablePath());
+ return puppeteer.launch({executablePath,args:process.platform==='win32'?[]:chromium.args,headless:true});
+}
 export async function renderTemplateShareImage(entry,poster){
  const assets=await embeddedAssets();
  const thumbnail=await sharp(poster,{limitInputPixels:40000000}).rotate().resize({width:660,withoutEnlargement:true}).jpeg({quality:90}).toBuffer();
  const html=templateShareCardHtml(entry,{...assets,poster:'data:image/jpeg;base64,'+thumbnail.toString('base64')});
- const executablePath=process.env.SHARE_CHROMIUM_PATH||(process.platform==='win32'?(await import('playwright-core')).chromium.executablePath().replace('chromium-','chromium_headless_shell-').replace(/chrome\.exe$/,'headless_shell.exe'):await chromium.executablePath());
- const browser=await puppeteer.launch({executablePath,args:process.platform==='win32'?[]:chromium.args,headless:true});
+ const browser=await launchShareBrowser();
  try{
   const page=await browser.newPage();await page.setViewport({width:1200,height:630,deviceScaleFactor:1});await page.setJavaScriptEnabled(false);
   // Only controlled HTML and embedded assets; no remote requests or scripts.

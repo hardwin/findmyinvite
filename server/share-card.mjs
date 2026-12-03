@@ -50,6 +50,13 @@ const slugPattern=/^[a-z0-9](?:[a-z0-9-]{1,46}[a-z0-9])$/;
 export function escapeHtml(value){
  return String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 }
+export function deploymentOrigin(req){
+ if(process.env.VERCEL_ENV==='production')return 'https://findmyinvite.com';
+ if(process.env.VERCEL&&/^[a-z0-9.-]+$/i.test(process.env.VERCEL_URL||''))return 'https://'+process.env.VERCEL_URL;
+ const port=req.socket?.localPort;
+ if(!process.env.VERCEL&&Number.isInteger(port)&&port>0&&port<65536)return 'http://127.0.0.1:'+port;
+ return 'https://findmyinvite.com';
+}
 export function originFrom(req){
  if(process.env.VERCEL_ENV==='production')return 'https://findmyinvite.com';
  const host=String(req.headers?.['x-forwarded-host']||req.headers?.host||'findmyinvite.com').split(',')[0].trim();

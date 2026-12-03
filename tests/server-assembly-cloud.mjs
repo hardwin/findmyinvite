@@ -22,6 +22,7 @@ import {
  secretsMatch,
  vercelPreviewUrl
 } from '../server/assembly-jobs.mjs';
+import {SEGMENTED_VERSION,digest} from '../server/assembly-story-session.mjs';
 import originalHandler from '../api/assembly.mjs';
 import {ownerFixture,ownerCookie,ownerHeaders} from './helpers/owner-fixture.mjs';
 const handler=ownerFixture(originalHandler);
@@ -90,6 +91,32 @@ const cloudEnv={
  VERCEL_PROJECT_ID:'proj'
 };
 
+// Exercise the real approval and job-claim logic with an isolated story store.
+function startApprovedJob(input,options){
+ const approvalRevision='approved-revision';
+ function endpoint(id){
+  const url='https://example.com/'+id+'.jpg';
+  return {blobUrl:url,url,sha256:digest(id)};
+ }
+ const scenes=Array.from({length:5},(_,i)=>({
+  index:i+1,duration:3,prompt:'Camera move for scene '+(i+1),approvalRevision,
+  first:endpoint('first-'+i),last:endpoint('last-'+i)
+ }));
+ const names={groomName:'Arun',brideName:'Maya',revision:'names-1'};
+ const approval={version:SEGMENTED_VERSION,approvalRevision,identityRevision:'identity-1',
+  names,scenes,finalAssetHash:scenes[4].last.sha256};
+ let record={value:{names,approval,board:{locked:true,scenes}},etag:'1'};
+ return startCloudTemplate1Job({...input,storySessionKey:'fixture-story',openingManifest:approval},{
+  ...options,
+  loadStory:async()=>structuredClone(record),
+  saveStory:async(_key,next)=>{record=structuredClone(next);}
+ });
+}
+
+test('a new cloud job requires approved storyboard endpoints before launch',async()=>{
+ await assert.rejects(startCloudTemplate1Job({displayName:'Missing board'},{env:cloudEnv}),{status:409});
+});
+
 test('cloud assembly is off until every required key is present',()=>{
  assert.equal(cloudAssemblyEnabled({}),false);
  assert.ok(cloudMissing({}).includes('ASSEMBLY_CLOUD=1'));
@@ -134,7 +161,7 @@ test('callback secret is hashed and worker patches stay narrow',()=>{
 test('startCloudTemplate1Job inserts a row then launches the sandbox',async()=>{
  const {rows,fetchImpl}=memoryStore();
  const launched=[];
- const started=await startCloudTemplate1Job({
+ const started=await startApprovedJob({
   pinUrl:'https://pin.it/330nC70it',
   displayName:'Cloud Prove',
   musicId:'vazhithunaiye'
@@ -157,7 +184,7 @@ test('startCloudTemplate1Job inserts a row then launches the sandbox',async()=>{
 
 test('retryCloudTemplate1Job reuses jobId and relaunches from saved input',async()=>{
  const {rows,fetchImpl}=memoryStore();
- const started=await startCloudTemplate1Job({
+ const started=await startApprovedJob({
   pinUrl:'https://pin.it/330nC70it',
   displayName:'Melliname',
   musicId:'vazhithunaiye'
@@ -192,7 +219,7 @@ test('retryCloudTemplate1Job reuses jobId and relaunches from saved input',async
 
 test('progress and sync require the job secret',async()=>{
  const {fetchImpl}=memoryStore();
- const started=await startCloudTemplate1Job({
+ const started=await startApprovedJob({
   pinUrl:'https://pin.it/330nC70it',
   displayName:'Cloud Prove',
   musicId:'vazhithunaiye'
@@ -203,10 +230,10 @@ test('progress and sync require the job secret',async()=>{
  await assert.rejects(()=>syncCloudJob(started.jobId,secret,{env:cloudEnv,fetchImpl}),/Invalid Assembly job secret/);
 });
 
-test('progress callback writes lineage URLs from clone id',async()=>{
+test('progress callback records job-specific URLs for the generated clone',async()=>{
  const {rows,fetchImpl}=memoryStore();
  let secret='';
- const started=await startCloudTemplate1Job({
+ const started=await startApprovedJob({
   pinUrl:'https://pin.it/330nC70it',
   displayName:'Cloud Prove',
   musicId:'vazhithunaiye'
@@ -223,9 +250,11 @@ test('progress callback writes lineage URLs from clone id',async()=>{
   cloneId:'royal-heritage-13',
   demo:'/invite/demo?template=royal-heritage-13'
  },{env:cloudEnv,fetchImpl});
- assert.equal(view.branch,'assembly/royal-heritage-13');
- assert.match(view.githubUrl,/assembly\/royal-heritage-13/);
- assert.match(view.previewUrl,/royal-heritage-13/);
+ const branch='assembly/job-'+started.jobId;
+ assert.equal(view.branch,branch);
+ assert.equal(view.githubUrl,'https://github.com/hardwin/findmyinvite/compare/main...'+branch);
+ assert.ok(view.previewUrl.includes('git-assembly-job-'+started.jobId+'-'));
+ assert.ok(view.previewUrl.endsWith('/invite/demo?template=royal-heritage-13'));
  assert.equal(rows.get(started.jobId).clone_id,'royal-heritage-13');
  const sync=await syncCloudJob(started.jobId,secret,{env:cloudEnv,fetchImpl});
  assert.equal(sync.cancelRequested,false);

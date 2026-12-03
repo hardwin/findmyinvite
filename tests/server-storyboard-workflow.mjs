@@ -13,7 +13,8 @@ shots.push(...Array.from({length:3},()=>({...shots[1]})));
 shots.forEach((s,i)=>{s.start=i*3;s.end=(i+1)*3;});
 const board={direction:STORYBOARD_DIRECTION,...shotsToStoryboard('oyster',shots),continuity:'Same beach, same oyster, same pearl, locked camera; only shell opens.',sheetUrl:'https://example.com/board-v1.jpg',revision:1,locked:false};
 const output=(name,out)=>({role:'assistant',parts:[{type:'tool-'+name,state:'output-available',output:out}]});
-const history=[output('lock_theme_pin',{ok:true,pinUrl:'https://example.com/pin.jpg'}),output('propose_storyboard',{ok:true,storyboard:board})];
+const confirmedNames=output('save_invite_details',{ok:true,details:{groomName:'Arun',brideName:'Maya'}});
+const history=[confirmedNames,output('lock_theme_pin',{ok:true,pinUrl:'https://example.com/pin.jpg'}),output('propose_storyboard',{ok:true,storyboard:board})];
 function harness(messages=history,{fail=false}={}){
  const calls=[];
  const names=['propose_storyboard','craft_storyboard_sheet','lock_storyboard','craft_storyboard_stills','flare_edit','craft_chapter_solos','lock_final_image','start_template1','set_sell_stage','lock_theme_pin'];
@@ -85,7 +86,7 @@ test('provider failure keeps old image but blocks approval across subsequent tur
 });
 
 test('theme can be locked and storyboard painted in same request',async()=>{
- const {tools,calls}=harness([]);
+ const {tools,calls}=harness([confirmedNames]);
  await tools.lock_theme_pin.execute({pinUrl:'https://example.com/new-pin.jpg'});
  assert.equal((await tools.propose_storyboard.execute({revealType:'oyster',shots})).ok,true);
  assert.equal(calls.find(c=>c.name==='craft_storyboard_sheet').input.pinUrl,'https://example.com/new-pin.jpg');

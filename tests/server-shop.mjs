@@ -2,15 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 
-test('homepage is the ChungDoi clone, shop stays on /templates',async()=>{
- const home=await readFile(new URL('../src/Home.tsx',import.meta.url),'utf8');
- const shop=await readFile(new URL('../src/Storefront.tsx',import.meta.url),'utf8');
+test('home, template libraries and saved invitations use Discovery',async()=>{
  const app=await readFile(new URL('../src/App.tsx',import.meta.url),'utf8');
+ const discovery=await readFile(new URL('../src/Discovery.tsx',import.meta.url),'utf8');
+ assert.ok(app.includes("if(['/','/templates','/saved'].includes(path))page=<Discovery/>"));
+ assert.ok(discovery.includes('href="/templates?kind=website"'));
+ assert.ok(discovery.includes('href="/templates?kind=video"'));
+ assert.ok(discovery.includes("params.get('product')"));
+ assert.ok(discovery.includes('href="/dashboard"'));
+});
+
+test('legacy storefront components retain their catalogue and checkout links',async()=>{
+ const shop=await readFile(new URL('../src/Storefront.tsx',import.meta.url),'utf8');
  const chung=await readFile(new URL('../src/ChungHome.tsx',import.meta.url),'utf8');
  const css=await readFile(new URL('../src/chung-home.css',import.meta.url),'utf8');
- assert.match(home,/from '\.\/ChungHome'/);
- assert.match(app,/path==='\/'\?<ChungHome\/>/);
- assert.match(app,/path==='\/templates'\?<Storefront\/>/);
  assert.match(chung,/Create Now/);
  assert.match(chung,/Browse All Templates/);
  assert.match(chung,/Most Popular/);
@@ -34,7 +39,7 @@ test('homepage is the ChungDoi clone, shop stays on /templates',async()=>{
  assert.match(shop,/ShopDeskBar/);
  assert.match(shop,/SHOP NOW/);
  assert.match(shop,/Create Now/);
- assert.match(shop,/Rs\.199/);
+ assert.match(shop,/formatRupees\(INVITATION_BASE_PAISE\)/);
  assert.match(shop,/shop-promo-wedding-websites\.png/);
  assert.match(shop,/shop-promo-invite-videos\.png/);
  assert.match(shop,/e-Invite Videos/);
@@ -51,12 +56,10 @@ test('homepage is the ChungDoi clone, shop stays on /templates',async()=>{
  assert.match(desk,/My Cart/);
  assert.match(desk,/occasionAisles/);
  assert.match(desk,/im-desk-loc-menu/);
- assert.match(desk,/findmyinvite-logo\.jpg/);
+ assert.match(desk,/findmyinvite-logo-transparent\.png/);
  assert.equal(desk.includes('/akay'),false);
- const logo=await readFile(new URL('../public/assets/findmyinvite-logo.jpg',import.meta.url));
- assert.equal(logo[0],0xff);
- assert.equal(logo[1],0xd8);
- assert.ok(logo.length>50000);
+ const logo=await readFile(new URL('../public/assets/findmyinvite-logo-transparent.png',import.meta.url));
+ assert.deepEqual([...logo.subarray(0,8)],[137,80,78,71,13,10,26,10]);
  assert.match(shop,/im-pdp/);
  assert.match(shop,/im-add/);
  assert.match(shop,/formHref/);

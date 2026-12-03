@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {
+ loadPremiumParents,
  knownTemplateIds,
  lineageRoot,
  nextCloneIds,
@@ -84,9 +85,8 @@ test('registry patch helpers insert premium ids without duplicating',async()=>{
 });
 
 test('loadPremiumParents keeps optional heroVideo on clones that have it',async()=>{
- const {loadPremiumParents}=await import('../server/assembly.mjs');
  const parents=await loadPremiumParents();
- for(const id of ['royal-heritage-8','royal-heritage-9','royal-prestige-2','royal-prestige-4'])assert.ok(parents.some(item=>item.id===id),id);
+ for(const id of ['royal-heritage-8','royal-heritage-9','royal-prestige-2','royal-prestige-4','royal-prestige-14','royal-prestige-16'])assert.ok(parents.some(item=>item.id===id),id);
  assert.equal(new Set(parents.map(item=>item.id)).size,parents.length);
  const h8=parents.find(item=>item.id==='royal-heritage-8');
  const h9=parents.find(item=>item.id==='royal-heritage-9');
@@ -97,7 +97,6 @@ test('loadPremiumParents keeps optional heroVideo on clones that have it',async(
  assert.equal(h9.heroVideo,'royal-heritage-9-hero.mp4');
  assert.equal(rosu.name,'Rosu Rosu Rosu');
  assert.equal(rosu.heroVideo,'royal-prestige-2-hero.mp4');
- assert.equal(parents.at(-1).id,'royal-prestige-14');
  assert.equal(parents.find(item=>item.id==='royal-prestige-4').name,'Gold Dream');
 });
 
@@ -127,8 +126,8 @@ test('assemble dry-run requires opening for a new clone and never mutates parent
   ()=>assemblePremium({parentId:'royal-prestige-2',videos:[],names:['X'],dryRun:true}),
   /opening video/i
  );
- const opening='public/assets/royal-prestige-2.mp4';
- const hero='public/assets/royal-prestige-2-hero.mp4';
+ const opening='public/assets/catalog-previews/mobile-v1/anbil-avan.mp4';
+ const hero='public/assets/catalog-previews/mobile-v1/wedding-bells.mp4';
  const result=await assemblePremium({
   parentId:'royal-prestige-2',
   opening,
@@ -169,7 +168,7 @@ test('assembly API requires Akay session',async()=>{
  const ok=await request('/api/assembly?action=parents');
  assert.equal(ok.statusCode,200);
  assert.equal(Array.isArray(ok.body.parents),true);
- assert.equal(ok.body.parents.at(-1)?.id,'royal-prestige-14');
+ assert.deepEqual(ok.body.parents.map(item=>item.id),(await loadPremiumParents()).map(item=>item.id));
 });
 
 test('royal-heritage-8 parks hero copy in the sky without restyling parent-7',{skip:'POC renderer/assets are retired into the verified private CMS archive.'},async()=>{
