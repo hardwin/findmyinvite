@@ -21,7 +21,7 @@ export function SceneCutoutTask({id,retry,onReady,onError}:Props){
     }
     if(!active)return;
     if(status.ready){callbacks.current.onReady();return;}
-    if(status.failed)throw Error('Background removal needs a retry.');
+    if(status.failed)throw Error('Upload a transparent PNG or retry preparing this picture.');
     timer=setTimeout(()=>void check(false),checks<3?700:1800);
    }catch(e){if(active)callbacks.current.onError((e as Error).message);}
   }

@@ -8,7 +8,7 @@ import {videoCustomerMessage} from '../../shared/video-customer-message.mjs';
 import {TransferProgress} from './TransferProgress';
 
 type Props={
- slot:string; label:string; index:number; count:number; reference?:string; prompt:string;
+ sheetUrl:string; slot:string; label:string; index:number; count:number; reference?:string; prompt:string;
  roles:string[]; portraits:Portraits; onEditReferences:()=>void;
  selected?:{id:string;mode:string}; selectedURL?:string; subject:string; checkedId?:string;
  pending?:{id:string;url:string;localId?:string}; busy:boolean; uploadError?:string; onClearError:()=>void;
@@ -47,7 +47,7 @@ export function SceneUploadCard(p:Props){
    </button>
   </div>;
  const canCreate=p.roles.length>0&&p.roles.every(role=>!!p.portraits[role]);
- const instructions=<SceneChatGPT slot={p.slot} roles={p.roles} portraits={p.portraits} sample={p.reference} prompt={p.prompt} onEdit={p.onEditReferences} onCreate={()=>pick(true)}/>;
+ const instructions=<SceneChatGPT sheetUrl={p.sheetUrl} slot={p.slot} roles={p.roles} portraits={p.portraits} sample={p.reference} prompt={p.prompt} onEdit={p.onEditReferences} onCreate={()=>pick(true)}/>;
  const uploadButton=<SceneFilePicker label={hasUpload?'Replace picture':'Add picture from ChatGPT'} secondary={hasUpload} disabled={p.busy||saving} onPick={file=>{
   pick(true);setMessage('');void p.onUpload(file);
  }}/>;
@@ -57,8 +57,8 @@ export function SceneUploadCard(p:Props){
   {hasUpload&&<section className="vp-scene-result" aria-label={'Image status for '+p.label}>
    {p.uploading?<div role="progressbar" aria-label="Uploading your picture…"><TransferProgress label="Saving your picture…"/></div>:
     uploadFailed?<><p role="alert">{videoCustomerMessage(p.uploadError,'Your upload didn’t finish.')}</p>{p.pending?.localId&&<button type="button" onClick={()=>void p.onRetryUpload()}>Retry upload</button>}</>:
-    p.cutoutError?<><p role="alert">{p.cutoutError}</p><button type="button" onClick={p.onRetryCutout}>Retry background removal</button></>:
-    p.pending?.id?<div role="status"><TransferProgress label="Removing the background…"/></div>:
+    p.cutoutError?<><p role="alert">{p.cutoutError}</p><button type="button" onClick={p.onRetryCutout}>Retry picture preparation</button></>:
+    p.pending?.id?<div role="status"><TransferProgress label="Preparing your picture…"/></div>:
     p.savedPhotoError&&!p.selectedURL?<button type="button" onClick={p.onReloadPhoto}>Reload picture</button>:
     <p className="vp-review-status"><Check size={18} aria-hidden="true"/>Picture saved</p>}
   </section>}

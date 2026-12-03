@@ -146,6 +146,21 @@ test('database enforces free publication, durable access and historical payment 
   await assert.rejects(pg.query('select fmi_approve_video_character($1,$2,2)',[owner,job.id]),/another device/);
   await pg.query('select fmi_approve_video_character($1,$2,1)',[owner,job.id]);const redo=await claim('redo','redo');await pg.query("update video_character_jobs set status='review' where id=$1",[redo.id]);await assert.rejects(claim('redo','again'),/one requested redo/);
  });
+ await t.test('photo tiers bind the saved draft and preserve old purchases',async()=>{
+  await pg.exec('reset role');await pg.exec(await readFile('supabase/migrations/20261203090700_video_photo_plans.sql','utf8'));await pg.exec('set role service_role');
+  const reserve=(id,tid,plan,user=owner)=>pg.query('select * from public.fmi_reserve_video_photo_plan($1,$2,$3,$4)',[id,user,tid,plan]).then(r=>r.rows[0]);
+  for(const tid of ['temple-v1','film-anbil-avan-v1','film-were-next-v1'])for(const plan of ['original','diy','oneclick']){
+   const id=await video(tid),row=await reserve(id,tid,plan);
+   assert.equal(row.photo_plan,plan);assert.equal(row.free_access,tid==='temple-v1'&&plan==='original');
+   if(plan!=='original')assert.equal(row.total_paise,videoQuote(tid,Date.now(),plan).totalPaise);
+   assert.equal((await reserve(id,tid,'oneclick')).photo_plan,plan);
+   await assert.rejects(reserve(id,tid,plan,other),/Save your invitation/);
+  }
+  assert.equal((await reserve(grandfathered,oonjal,'oneclick')).photo_plan,null);
+  await pg.exec('reset role;set role authenticated');
+  await assert.rejects(reserve(randomUUID(),'temple-v1','oneclick'),/permission denied/);
+  await pg.exec('reset role;set role service_role');
+ });
  await t.test('public and authenticated clients cannot self-grant free access',async()=>{
   for(const role of ['anon','authenticated']){await pg.exec('reset role;set role '+role);await assert.rejects(pg.query('select public.fmi_reserve_video_invitation_v4($1,$2,$3)',[randomUUID(),owner,'temple-v1']),/permission denied/);await assert.rejects(pg.query("select public.fmi_reserve_free_website_order($1,$2,'publish')",[randomUUID(),owner]),/permission denied/);await assert.rejects(pg.query('select public.fmi_publish_invitation_v2($1,$2,0,null,false)',['unknown',owner]),/permission denied/);}
  });

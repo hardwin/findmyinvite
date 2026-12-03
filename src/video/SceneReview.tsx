@@ -14,7 +14,7 @@ export function SceneReview({scenes,pending,images,checks,issues,onEdit,onRetry}
   <h3>Scene images</h3>
   {scenes.map(({slot,label})=>{
    const p=pending[slot],issue=p?.id&&issues[p.id];
-   const status=issue|| (p?(p.id?'Removing background…':'Upload unfinished'):
+   const status=issue|| (p?(p.id?'Preparing picture…':'Upload unfinished'):
     checks[slot]==='studio'?'Template drawing':images[slot]?'Picture ready':checks[slot]&&!checks[slot].startsWith('choosing-')?'Loading picture…':'Choose artwork');
    return <div key={slot} className="vp-final-scene">
     {images[slot]&&!p&&<img src={images[slot].url} alt={label+' picture'}/>}

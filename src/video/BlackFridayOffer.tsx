@@ -23,7 +23,7 @@ export function useCheckoutPurchase(templateId:string,purchase:VideoPurchase|nul
  const isCampaign=templateId===ANBIL_AVAN_ID;
  const ended=useSyncExternalStore(isCampaign?subscribeToExpiry:noSubscription,offerEnded);
  if(!isCampaign||!ended||!purchase||purchase.unlocked||purchase.priceLocked!==false)return purchase;
- const quote=videoQuote(templateId);
+ const quote=videoQuote(templateId,Date.now(),purchase.photoPlan||'original');
  return {...purchase,quote,amount:quote.totalPaise};
 }
 

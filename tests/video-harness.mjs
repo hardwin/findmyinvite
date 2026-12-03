@@ -12,11 +12,11 @@ export const QA_OTHER='33333333-3333-4333-8333-333333333333';
 export const QA_PROMO='VIDEO-E2E-PRIVATE';
 function billingFixture(){const rows=new Map();return async(req,res)=>{
  const url=new URL(req.url,'http://localhost');
- if(['/rest/v1/rpc/fmi_reserve_video_invitation_v4','/rest/v1/rpc/fmi_reserve_video_invitation_v2','/rest/v1/rpc/fmi_reserve_video_invitation_v3'].includes(url.pathname)){
+ if(['/rest/v1/rpc/fmi_reserve_video_photo_plan','/rest/v1/rpc/fmi_reserve_video_invitation_v4','/rest/v1/rpc/fmi_reserve_video_invitation_v2','/rest/v1/rpc/fmi_reserve_video_invitation_v3'].includes(url.pathname)){
   let raw='';for await(const c of req)raw+=c;const b=JSON.parse(raw),old=rows.get(b.p_id);
   if(old&&(old.owner_id!==b.p_owner||old.template_id!==b.p_template)){res.statusCode=409;res.end('{}');return true;}
-  const free=url.pathname.endsWith('_v4')&&isFreeVideo(b.p_template);
-  if(!old){const q=videoQuote(b.p_template);rows.set(b.p_id,{id:b.p_id,owner_id:b.p_owner,template_id:b.p_template,status:free?'free':'pending',free_access:free,total_paise:q.totalPaise,base_paise:q.basePaise,tax_bps:q.taxBps,tax_paise:q.taxPaise});}else if(free)old.free_access=true;
+  const free=(url.pathname.endsWith('_v4')||b.p_plan==='original')&&isFreeVideo(b.p_template);
+  if(!old){const q=videoQuote(b.p_template,Date.now(),b.p_plan);rows.set(b.p_id,{photo_plan:b.p_plan,id:b.p_id,owner_id:b.p_owner,template_id:b.p_template,status:free?'free':'pending',free_access:free,total_paise:q.totalPaise,base_paise:q.basePaise,tax_bps:q.taxBps,tax_paise:q.taxPaise});}else if(free&&!old.photo_plan)old.free_access=true;
   res.end(JSON.stringify([rows.get(b.p_id)]));return true;
  }
  if(url.pathname==='/rest/v1/video_invitation_orders'){

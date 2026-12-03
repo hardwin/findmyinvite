@@ -16,13 +16,16 @@ import {requireVideoVisibility} from '../server/video-visibility.mjs';
 import {videoStore,hash,VIDEO_TTL} from '../server/video-personalise-store.mjs';
 import {videoConfig,videoService,publicJob,loadVideoMaster,requireVideoRelease} from '../server/video-personalise.mjs';
 import {launchVideoRender,stopVideoSandbox} from '../server/video-personalise-cloud.mjs';
-import {SCENE_UPLOAD_WORKFLOW,uploadScenes,uploadedEveryScene} from '../shared/scene-uploads.mjs';
-import {photoCutout} from '../server/video-photo-cutout.mjs';
+import {uploadScenes} from '../shared/scene-uploads.mjs';
+import {oneClickService} from '../server/video-one-click.mjs';
+import {sheetSpec,sceneSheet} from '../server/video-scene-sheet.mjs';
+import {photoCutout,requireTransparentScene} from '../server/video-photo-cutout.mjs';
 import {validateSceneUpload,saveSceneSource} from '../server/video-scene-upload.mjs';
 import {SCENE_PNG_UPLOAD_BYTES} from '../shared/template-image.mjs';
 import {matchesMediaType} from '../server/template-file-validation.mjs';
 import {mediaRange} from '../server/template-media-range.mjs';
 import {videoDefinition,DEFAULT_VIDEO_ID} from '../shared/video-personalization.mjs';
+import {PHOTO_FEES} from '../shared/video-pricing.mjs';
 import {videoPaymentService,videoPrice} from '../server/video-payments.mjs';
 import {recordVideoCheckout} from '../server/owner/events.mjs';
 import {draftService} from '../server/personalization-drafts.mjs';
@@ -90,25 +93,51 @@ export default async function handler(req,res){const store=videoStore(),service=
   requireVideoRelease(await loadVideoMaster(templateId),process.env);
   await rate(req,'video-'+(action==='payment-promo'?'promo':'checkout')+':'+user.id,action==='payment-promo'?10:60,3600);
   const draft=await draftService({store}).get(user.id,b.invitationId,{optional:true});
+  const plan=b.photoPlan||draft?.payload?.photoPlan||'original';
+  if(!Object.hasOwn(PHOTO_FEES,plan))throw new HttpError(400,'Choose a photo option.');
   if(['payment-order','payment-promo'].includes(action)){
    const payload=draft?.payload,definition=videoDefinition(templateId,isVersionedVideo(templateId)?videoNewOrSavedVersion(templateId,payload):undefined);
-   if(uploadScenes(definition).length){
-    if(draft?.template_id!==templateId||payload?.photoWorkflow!==SCENE_UPLOAD_WORKFLOW||!payload.personalPhotosEnabled||!uploadedEveryScene(definition,payload.content?.photos,payload.sceneChecks)||Object.keys(payload.pending||{}).some(k=>k!=='__music'))throw new HttpError(409,'Choose the drawing or confirm your upload for each scene before checkout.');
-    await validatePreparedCharacters(user.id,draft.id,payload.content.photos,undefined,{templateId,draft});
-    await Promise.all(Object.entries(payload.content.photos).map(async([slot,p])=>{
-     const m=await service.media(user.id,p.id);
-     if(m.invitationId!==draft.id||m.status!=='ready'||p.mode==='cutout'&&(!m.cutoutKey||m.sceneUpload&&m.sceneUpload.slot!==slot))throw new HttpError(409,'Finish the upload for '+slot+' before checkout.');
-    }));
-   }
+   if(!draft||draft.template_id!==templateId)throw new HttpError(409,'Save the invitation before checkout.');
+   if(PHOTO_FEES[plan]&&(!uploadScenes(definition).length||action==='payment-promo'))throw new HttpError(400,'This photo option requires payment on a template with editable scenes.');
   }
   const payments=videoPaymentService(),args=[user.id,b.invitationId,templateId];
-  const result=action==='payment-status'?await payments.status(...args):action==='payment-order'?await payments.order(...args):action==='payment-promo'?await payments.promo(...args,b.code):await payments.verify(...args,b);
+  const result=action==='payment-status'?await payments.status(...args):action==='payment-order'?await payments.order(...args,plan):action==='payment-promo'?await payments.promo(...args,b.code):await payments.verify(...args,b);
   if(b.analytics)waitUntil(recordVideoCheckout(req,action,result,b.analytics,templateId).catch(()=>console.warn('Video checkout reporting could not be saved.')));
   return respond(res,200,result);
+ }
+ if(action==='scene-sheet'||action.startsWith('oneclick-')){
+  const reading=['scene-sheet','oneclick-status'].includes(action);
+  method(req,reading?['GET']:['POST']);
+  const b=reading?Object.fromEntries(q):await bodyJson(req,4000),{invitationId,templateId}=b;
+  await videoPaymentService().requirePlan(user.id,invitationId,templateId,action==='scene-sheet'?'diy':'oneclick');
+  const draft=await draftService({store}).get(user.id,invitationId);
+  if(draft.template_id!==templateId||draft.kind!=='video')throw new HttpError(404,'Invitation unavailable.');
+  const master=await loadVideoMaster(templateId,isVersionedVideo(templateId)?videoDraftVersion(templateId,draft.payload):undefined),definition=videoDefinition(templateId,master.version);
+  requireVideoRelease(master,process.env);
+  const workflow=oneClickService(store,user.id,draft,definition,master);
+  if(action==='scene-sheet'){
+   const scene=uploadScenes(definition).find(s=>s.slot===b.slot);if(!scene)throw new HttpError(400,'Unknown scene.');
+   const spec=sheetSpec(definition,scene,master,draft.payload);
+   const bytes=await sceneSheet(store,user.id,invitationId,spec);
+   res.setHeader('Cache-Control','private, no-store');res.setHeader('Content-Type','image/png');
+   res.setHeader('X-Scene-Prompt',encodeURIComponent(spec.prompt));return res.end(bytes);
+  }
+  if(action==='oneclick-status')return respond(res,200,await workflow.status());
+  if(action==='oneclick-approve')return respond(res,200,await workflow.approve());
+  if(['oneclick-start','oneclick-resume','oneclick-retry'].includes(action)){
+   await rate(req,'scene-generation:'+user.id,90,3600);
+   const batch=action==='oneclick-start'?await workflow.begin():(await workflow.read())?.value;
+   if(!batch)throw new HttpError(409,'Start scene creation first.');
+   if(action==='oneclick-retry'&&!batch.scenes.some(s=>s.slot===b.slot))throw new HttpError(400,'Choose a scene to retry.');
+   if(!batch.approved)waitUntil(workflow.process(batch,action==='oneclick-retry'?b.slot:undefined).catch(()=>console.warn('Scene batch needs a status check.')));
+   return respond(res,202,await workflow.status());
+  }
+  throw new HttpError(404,'Unknown scene action.');
  }
  if(action==='scene-upload'){
   method(req,['POST']);
   const templateId=q.get('templateId'),invitationId=q.get('invitationId'),slot=q.get('slot');
+  await videoPaymentService().requirePlan(user.id,invitationId,templateId,'diy');
   await requireVideoVisibility(req,templateId,invitationId,{user});
   await rate(req,'video-upload:'+user.id,40,3600);
   const draft=await draftService({store}).get(user.id,invitationId);
@@ -129,11 +158,16 @@ export default async function handler(req,res){const store=videoStore(),service=
   }
   if(bytes.length>limit)throw new HttpError(413,'File exceeds the upload limit.');
   if(bytes.length<12||!uploadSignature(bytes,type))throw new HttpError(400,'The file contents do not match its type.');
+  await requireTransparentScene(bytes);
   const media=await saveSceneSource(store,draft,user.id,master.version,slot,type,bytes,id=>service.media(user.id,id));
-  if(!media.cutoutKey)waitUntil(photoCutout(store,media,{start:true,retryFailed:false,sourceBytes:bytes,onStart:()=>rate(req,'video-cutout:'+user.id,12,3600)}).catch(()=>console.warn('Scene background removal needs a status check.')));
+  if(!media.cutoutKey)waitUntil(photoCutout(store,media,{start:true,retryFailed:false,sourceBytes:bytes,onStart:()=>rate(req,'video-cutout:'+user.id,12,3600)}).catch(()=>console.warn('Scene preparation needs a status check.')));
   return respond(res,200,{id:media.id});
  }
  if(action==='reserve'){method(req,['POST']);const b=await bodyJson(req);await requireVideoVisibility(req,b.templateId||DEFAULT_VIDEO_ID,b.invitationId,{user});requireVideoRelease(await loadVideoMaster(b.templateId||DEFAULT_VIDEO_ID),process.env);await rate(req,'video-upload:'+user.id,40,3600);if(!types[b.kind])throw new HttpError(400,'Unsupported media type.');const draft=b.invitationId?await draftService({store}).get(user.id,b.invitationId):null;let sceneUpload;
+ if(b.kind==='image'){
+  if(!draft||draft.template_id!==b.templateId)throw new HttpError(409,'Save your invitation before uploading photos.');
+  await videoPaymentService().requirePlan(user.id,draft.id,b.templateId,b.sceneSlot?'diy':draft.payload?.photoPlan==='oneclick'?'oneclick':'diy');
+ }
  if(b.sceneSlot){
   if(b.kind!=='image'||!draft||draft.template_id!==b.templateId)throw new HttpError(400,'Open the invitation before uploading a scene.');
   const master=await loadVideoMaster(draft.template_id,isVersionedVideo(draft.template_id)?videoDraftVersion(draft.template_id,draft.payload):undefined);
@@ -144,8 +178,18 @@ export default async function handler(req,res){const store=videoStore(),service=
  if(action==='local-upload'){method(req,['POST']);if(!store.local)throw new HttpError(404,'Unknown video action.');const m=await service.media(user.id,q.get('id'));if(m.status!=='pending')throw new HttpError(409,'Upload already completed.');const type=String(req.headers['content-type']||'').split(';')[0];if(!types[m.kind].includes(type))throw new HttpError(400,'Unsupported file type.');const chunks=[];let length=0;for await(const chunk of req){length+=chunk.length;if(length>limits[m.kind])throw new HttpError(413,'File exceeds the upload limit.');chunks.push(chunk);}const bytes=Buffer.concat(chunks);if(bytes.length<12||!uploadSignature(bytes,type))throw new HttpError(400,'The file contents do not match its type.');await store.putBytes(m.key,bytes,type);const current=await store.read('media/'+m.id+'.json');await store.save('media/'+m.id+'.json',{...m,status:'ready',sha256:hash(bytes),contentType:type,bytes:bytes.length},{etag:current.etag});return respond(res,200,{id:m.id});}
  if(action==='complete'){method(req,['POST']);const m=await service.media(user.id,q.get('id'));if(m.status==='ready')return respond(res,200,{id:m.id});const meta=await head(store.prefix+m.key);if(!types[m.kind].includes(meta.contentType)||meta.size>limits[m.kind]||meta.size<12)throw new HttpError(400,'Unsupported file type or size.');const bytes=await store.bytes(m.key);if(!uploadSignature(bytes,meta.contentType))throw new HttpError(400,'The file contents do not match its type.');const current=await store.read('media/'+m.id+'.json');await store.save('media/'+m.id+'.json',{...m,status:'ready',sha256:hash(bytes),contentType:meta.contentType,bytes:bytes.length},{etag:current.etag});return respond(res,200,{id:m.id});}
  if(action==='illustrate-photo')throw new HttpError(410,'Reopen Photos to upload your scene image.');
- if(action==='cutout'){method(req,['GET','POST']);const media=await service.media(user.id,q.get('id'));if(req.method==='GET'&&media.sceneUpload&&q.get('stored')==='1')return respond(res,200,{ready:!!media.cutoutKey,started:!!media.cutoutRequest,failed:media.cutoutRequest?.status==='failed'});if(media.sceneOption&&req.method==='POST')throw new HttpError(400,'Use the scene illustration option.');if(media.sceneUpload&&req.method==='POST'&&!media.cutoutKey){const draft=await draftService({store}).get(user.id,media.invitationId);await validateSceneUpload(media,draft,id=>service.media(user.id,id));}const result=await photoCutout(store,media,{start:req.method==='POST',retryFailed:q.get('initial')!=='1',onStart:()=>rate(req,'video-cutout:'+user.id,12,3600)});return respond(res,result.ready?200:202,result);}
- if(action==='render'){method(req,['POST']);const b=await bodyJson(req,64000),templateId=b.templateId||DEFAULT_VIDEO_ID;await requireVideoVisibility(req,templateId,b.invitationId,{user});const savedDraft=await draftService({store}).get(user.id,b.invitationId,{optional:true});if(savedDraft&&savedDraft.template_id!==templateId)throw new HttpError(404,'Invitation not found.');const purchase=await videoPaymentService().requireAccess(user.id,b.invitationId,templateId);await rate(req,'video-render:'+user.id,5,3600);await validatePreparedCharacters(user.id,purchase.id,b.content?.photos,undefined,{templateId,draft:savedDraft});const job=await service.start(user.id,b.content,templateId,purchase.id,isVersionedVideo(templateId)?videoDraftVersion(templateId,savedDraft?.payload):undefined,savedDraft?.payload?.sceneChecks);await db('personalization_drafts?id=eq.'+purchase.id+'&owner_id=eq.'+user.id,{method:'PATCH',body:{last_job_id:job.id}});return respond(res,202,job);}
+ if(action==='cutout'){method(req,['GET','POST']);const media=await service.media(user.id,q.get('id'));if(req.method==='GET'&&media.sceneUpload&&q.get('stored')==='1')return respond(res,200,{ready:!!media.cutoutKey,started:!!media.cutoutRequest,failed:media.cutoutRequest?.status==='failed'});if(req.method==='POST'&&(!media.sceneUpload||media.sceneGeneration))throw new HttpError(400,'Open the corresponding scene to continue.');if(media.sceneOption&&req.method==='POST')throw new HttpError(400,'Use the scene illustration option.');if(media.sceneUpload&&req.method==='POST'&&!media.cutoutKey){const draft=await draftService({store}).get(user.id,media.invitationId);await validateSceneUpload(media,draft,id=>service.media(user.id,id));}const result=await photoCutout(store,media,{start:req.method==='POST',retryFailed:q.get('initial')!=='1',onStart:()=>rate(req,'video-cutout:'+user.id,12,3600)});return respond(res,result.ready?200:202,result);}
+ if(action==='render'){method(req,['POST']);const b=await bodyJson(req,64000),templateId=b.templateId||DEFAULT_VIDEO_ID;await requireVideoVisibility(req,templateId,b.invitationId,{user});const savedDraft=await draftService({store}).get(user.id,b.invitationId,{optional:true});if(savedDraft&&savedDraft.template_id!==templateId)throw new HttpError(404,'Invitation not found.');const payments=videoPaymentService(),selectedPlan=savedDraft?.payload?.photoPlan;
+  const purchase=Object.hasOwn(PHOTO_FEES,selectedPlan)&&PHOTO_FEES[selectedPlan]
+   ?await payments.requirePlan(user.id,b.invitationId,templateId,selectedPlan)
+   :await payments.requireAccess(user.id,b.invitationId,templateId);
+  if(purchase.photo_plan==='original'&&Object.keys(b.content?.photos||{}).length)throw new HttpError(402,'This purchase includes the original artwork.');
+  if(purchase.photo_plan==='oneclick'){
+   if(!savedDraft)throw new HttpError(409,'Open your saved invitation and approve your scene images.');
+   await oneClickService(store,user.id,savedDraft).requireApproved(b.content?.photos);
+  }
+  if(purchase.photo_plan!==selectedPlan&&PHOTO_FEES[purchase.photo_plan])await payments.requirePlan(user.id,b.invitationId,templateId,purchase.photo_plan);
+  await rate(req,'video-render:'+user.id,5,3600);await validatePreparedCharacters(user.id,purchase.id,b.content?.photos,undefined,{templateId,draft:savedDraft});const job=await service.start(user.id,b.content,templateId,purchase.id,isVersionedVideo(templateId)?videoDraftVersion(templateId,savedDraft?.payload):undefined,savedDraft?.payload?.sceneChecks);await db('personalization_drafts?id=eq.'+purchase.id+'&owner_id=eq.'+user.id,{method:'PATCH',body:{last_job_id:job.id}});return respond(res,202,job);}
  if(action==='status'){method(req,['GET']);const job=await service.job(user.id,q.get('id'));waitUntil(stopCompletedRender(store,job));return respond(res,200,publicJob(job));}
  if(action==='delivery-link'){method(req,['GET']);const job=await service.job(user.id,q.get('id'));return respond(res,200,deliveryLink(job));}
  if(action==='download-ticket'){method(req,['GET']);const j=await service.job(user.id,q.get('id'));if(j.status!=='ready')throw new HttpError(409,'Video is not ready.');return respond(res,200,store.local?{url:null}:{...await videoDownloadTicket(store.prefix+j.resultKey),bytes:j.bytes,sha256:j.resultSha256});}

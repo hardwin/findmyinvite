@@ -15,23 +15,37 @@ export async function photoCutout(store,media,{start=false,retryFailed=true,sour
  let job=m.cutoutRequest;
  if(!job||job.status==='failed'){
   if(!start||job?.status==='failed'&&!retryFailed)return {ready:false,started:!!job,failed:job?.status==='failed'};
-  job={attempt:randomUUID(),status:'submitting',since:Date.now()};
+  if(m.sceneGeneration&&job?.number>=2)return {ready:false,failed:true};
+  job={attempt:randomUUID(),number:(job?.number||0)+1,status:'submitting',local:!!m.sceneUpload&&!m.sceneGeneration,since:Date.now()};
   try{await store.save(recordKey,{...m,cutoutRequest:job},{etag:row.etag});}catch{return {ready:false};}
   let submitting=false;
   try{
    const original=m.sceneUpload?(sourceBytes??await store.bytes(m.key)):null;
-   if(original&&await transparentSubject(original))return await saveCutout(store,recordKey,m,await sharp(original).rotate().png().toBuffer(),job.attempt);
+   if(original&&!m.sceneGeneration){
+    await requireTransparentScene(original);
+    return await saveCutout(store,recordKey,m,await sharp(original).rotate().png().toBuffer(),job.attempt);
+   }
    await onStart();
    const image='data:'+m.contentType+';base64,'+(original||await store.bytes(m.key)).toString('base64');
    const hook=callback(m.id,job.attempt);
    submitting=true;
-   const prediction=createPrediction?await createPrediction(image,hook):m.sceneUpload?await provider.sceneBackgroundMask(image,hook):await provider.removeBackground(image,hook);
+   const prediction=createPrediction?await createPrediction(image,hook):m.sceneGeneration?await provider.create({input_images:[image],prompt:m.sceneGeneration.prompt,quality:'low',complexity:'low',aspect_ratio:'auto',background:'transparent',output_format:'png',number_of_images:1},hook,false):await provider.removeBackground(image,hook);
    await setPrediction(store,recordKey,job.attempt,prediction.id);
   }catch(error){
    if(!submitting||error.status===429||error.status===422||error.code==='CHARACTER_QUALITY'||error.providerStatus&&error.providerStatus<500){
     const current=await store.read(recordKey);
     if(current?.value.cutoutRequest?.attempt===job.attempt)await store.save(recordKey,{...current.value,cutoutRequest:{...job,status:'failed'}},{etag:current.etag});
     throw error;
+   }
+  }
+  return {ready:false};
+ }
+ if(job.local&&!job.id){
+  if(Date.now()-job.since>30000){
+   const latest=await store.read(recordKey);
+   if(!latest.value.cutoutKey&&latest.value.cutoutRequest?.attempt===job.attempt){
+    await store.save(recordKey,{...latest.value,cutoutRequest:{...job,status:'failed'}},{etag:latest.etag});
+    return {ready:false,failed:true};
    }
   }
   return {ready:false};
@@ -45,7 +59,8 @@ export async function photoCutout(store,media,{start=false,retryFailed=true,sour
  const url=Array.isArray(result.output)?result.output[0]:result.output;if(result.status!=='succeeded'||typeof url!=='string')return {ready:false};
  let png=await provider.output(url);
  try{
- if(m.sceneUpload){
+ if(m.sceneGeneration)await requireTransparentScene(png);
+ else if(m.sceneUpload){
   const original=await sharp(await store.bytes(m.key),{limitInputPixels:16000000}).rotate().removeAlpha().toColourspace('srgb').png().toBuffer({resolveWithObject:true});
   if(!await transparentSubject(png))throw new HttpError(422,'Choose a picture with a clear subject.');
   const mask=await sharp(png).extractChannel('alpha').resize(original.info.width,original.info.height,{fit:'fill'}).raw().toBuffer();
@@ -60,6 +75,9 @@ export async function photoCutout(store,media,{start=false,retryFailed=true,sour
   }
   throw error;
  }
+}
+export async function requireTransparentScene(bytes){
+ if(!await transparentSubject(bytes))throw new HttpError(422,'This picture has a solid background. Ask ChatGPT for a transparent PNG and upload that file.');
 }
 async function transparentSubject(bytes){
  const image=sharp(bytes,{limitInputPixels:16000000});if(!(await image.metadata()).hasAlpha)return false;

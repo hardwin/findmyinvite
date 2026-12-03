@@ -19,7 +19,7 @@ function fixture(start=BLACK_FRIDAY_START){
   async get(id){return copy(rows.get(id));},
   async byOrder(id){return copy([...rows.values()].find(r=>r.razorpay_order_id===id));},
   async byPayment(id){return copy([...rows.values()].find(r=>r.razorpay_payment_id===id));},
-  async reserve(id,user,tid){if(!rows.has(id)){const q=videoQuote(tid,time);rows.set(id,{id,owner_id:user,template_id:tid,status:'pending',total_paise:q.totalPaise,base_paise:q.basePaise,tax_bps:q.taxBps,tax_paise:q.taxPaise});}return copy(rows.get(id));},
+  async reserve(id,user,tid,plan='original'){if(!rows.has(id)){const q=videoQuote(tid,time,plan);rows.set(id,{id,photo_plan:plan,owner_id:user,template_id:tid,status:'pending',total_paise:q.totalPaise,base_paise:q.basePaise,tax_bps:q.taxBps,tax_paise:q.taxPaise});}return copy(rows.get(id));},
   async patch(id,patch,filter=''){
    const r=rows.get(id);if(!r)return null;
    if(filter.includes('status=eq.pending')&&r.status!=='pending'||filter.includes('status=neq.refunded')&&r.status==='refunded'||filter.includes('razorpay_order_id=is.null')&&r.razorpay_order_id)return null;
@@ -179,4 +179,20 @@ test('paid video sessions reach the ordered funnel only after discovery, with on
  const promo=await f.service.promo(owner,randomUUID(),templateId,code);
  await recordVideoCheckout(req,'payment-order',promo,first,templateId);
  assert.equal(await get('order-context',promo.invitationId),null);
+});
+test('only a verified purchase of the chosen photo plan opens that workflow',async()=>{
+ for(const tid of ['temple-v1','film-anbil-avan-v1'])for(const plan of ['diy','oneclick']){
+  const f=fixture(BLACK_FRIDAY_END),id=randomUUID(),otherPlan=plan==='diy'?'oneclick':'diy';
+  const order=await f.service.order(owner,id,tid,plan);
+  assert.equal(order.amount,videoQuote(tid,BLACK_FRIDAY_END,plan).totalPaise);
+  assert.equal(order.photoPlan,plan);assert.equal(order.unlocked,false);
+  await assert.rejects(f.service.requirePlan(owner,id,tid,plan),{status:402});
+  await assert.rejects(f.service.order(owner,id,tid,otherPlan),{status:409});
+  await assert.rejects(f.service.promo(owner,id,tid,code),{status:402});
+  const p=f.captured(order,{amount:order.amount});await f.service.verify(owner,id,tid,f.response(p));
+  assert.equal((await f.service.requirePlan(owner,id,tid,plan)).photo_plan,plan);
+  await assert.rejects(f.service.requirePlan(owner,id,tid,otherPlan),{status:402});
+  await assert.rejects(f.service.requirePlan('other',id,tid,plan),{status:404});
+  assert.equal((await f.service.order(owner,id,tid,plan)).unlocked,true);assert.equal(f.created.length,1);
+ }
 });

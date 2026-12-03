@@ -17,7 +17,9 @@ export function videoOffer(templateId, now = Date.now()){
  const free=isFreeVideo(templateId);
  return {basePaise:free?0:49900,originalPaise:free?0:99900,offerLabel:'',tier:'standard'};
 }
-export function videoQuote(templateId, now = Date.now()){
- const {basePaise}=videoOffer(templateId,now),taxPaise=Math.round(basePaise*VIDEO_GST_BPS/10000);
+export const PHOTO_FEES=Object.freeze({original:0,diy:9900,oneclick:29900});
+export function videoQuote(templateId, now = Date.now(),plan='original'){
+ if(!Object.hasOwn(PHOTO_FEES,plan))throw Error('Unknown photo option.');
+ const basePaise=videoOffer(templateId,now).basePaise+PHOTO_FEES[plan],taxPaise=Math.round(basePaise*VIDEO_GST_BPS/10000);
  return {basePaise,taxBps:basePaise?VIDEO_GST_BPS:0,taxPaise,totalPaise:basePaise+taxPaise,taxLabel:'GST',currency:VIDEO_CURRENCY};
 }
