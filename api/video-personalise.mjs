@@ -101,7 +101,7 @@ export default async function handler(req,res){const store=videoStore(),service=
    if(PHOTO_FEES[plan]&&(!uploadScenes(definition).length||action==='payment-promo'))throw new HttpError(400,'This photo option requires payment on a template with editable scenes.');
   }
   const payments=videoPaymentService(),args=[user.id,b.invitationId,templateId];
-  const result=action==='payment-status'?await payments.status(...args):action==='payment-order'?await payments.order(...args,plan):action==='payment-promo'?await payments.promo(...args,b.code):await payments.verify(...args,b);
+  const result=action==='payment-status'?await payments.status(...args):action==='payment-order'?await payments.order(...args,plan):action==='payment-promo'?await payments.promo(...args,b.code,plan):await payments.verify(...args,b);
   if(b.analytics)waitUntil(recordVideoCheckout(req,action,result,b.analytics,templateId).catch(()=>console.warn('Video checkout reporting could not be saved.')));
   return respond(res,200,result);
  }
@@ -183,8 +183,8 @@ export default async function handler(req,res){const store=videoStore(),service=
   const purchase=Object.hasOwn(PHOTO_FEES,selectedPlan)&&PHOTO_FEES[selectedPlan]
    ?await payments.requirePlan(user.id,b.invitationId,templateId,selectedPlan)
    :await payments.requireAccess(user.id,b.invitationId,templateId);
-  if(purchase.photo_plan==='original'&&Object.keys(b.content?.photos||{}).length)throw new HttpError(402,'This purchase includes the original artwork.');
-  if(purchase.photo_plan==='oneclick'){
+  if((selectedPlan==='original'||purchase.photo_plan==='original')&&Object.keys(b.content?.photos||{}).length)throw new HttpError(402,'This purchase includes the original artwork.');
+  if(purchase.photo_plan==='oneclick'&&selectedPlan!=='original'){
    if(!savedDraft)throw new HttpError(409,'Open your saved invitation and approve your scene images.');
    await oneClickService(store,user.id,savedDraft).requireApproved(b.content?.photos);
   }

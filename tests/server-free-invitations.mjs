@@ -148,10 +148,11 @@ test('database enforces free publication, durable access and historical payment 
  });
  await t.test('photo tiers bind the saved draft and preserve old purchases',async()=>{
   await pg.exec('reset role');await pg.exec(await readFile('supabase/migrations/20261203090700_video_photo_plans.sql','utf8'));await pg.exec('set role service_role');
+  await pg.exec('reset role');await pg.exec(await readFile('supabase/migrations/20261203110914_video_photo_checkout_choices.sql','utf8'));await pg.exec('set role service_role');
   const reserve=(id,tid,plan,user=owner)=>pg.query('select * from public.fmi_reserve_video_photo_plan($1,$2,$3,$4)',[id,user,tid,plan]).then(r=>r.rows[0]);
   for(const tid of ['temple-v1','film-anbil-avan-v1','film-were-next-v1'])for(const plan of ['original','diy','oneclick']){
    const id=await video(tid),row=await reserve(id,tid,plan);
-   assert.equal(row.photo_plan,plan);assert.equal(row.free_access,tid==='temple-v1'&&plan==='original');
+   assert.deepEqual(row.photo_checkouts,{});assert.equal(row.photo_plan,plan);assert.equal(row.free_access,tid==='temple-v1'&&plan==='original');
    if(plan!=='original')assert.equal(row.total_paise,videoQuote(tid,Date.now(),plan).totalPaise);
    assert.equal((await reserve(id,tid,'oneclick')).photo_plan,plan);
    await assert.rejects(reserve(id,tid,plan,other),/Save your invitation/);

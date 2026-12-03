@@ -17,7 +17,7 @@ function fixture(start=BLACK_FRIDAY_START){
  const copy=v=>v?structuredClone(v):null;
  const store={
   async get(id){return copy(rows.get(id));},
-  async byOrder(id){return copy([...rows.values()].find(r=>r.razorpay_order_id===id));},
+  async byOrder(id){return copy([...rows.values()].find(r=>r.razorpay_order_id===id||Object.values(r.photo_checkouts||{}).some(attempt=>attempt?.razorpay_order_id===id)));},
   async byPayment(id){return copy([...rows.values()].find(r=>r.razorpay_payment_id===id));},
   async reserve(id,user,tid,plan='original'){if(!rows.has(id)){const q=videoQuote(tid,time,plan);rows.set(id,{id,photo_plan:plan,owner_id:user,template_id:tid,status:'pending',total_paise:q.totalPaise,base_paise:q.basePaise,tax_bps:q.taxBps,tax_paise:q.taxPaise});}return copy(rows.get(id));},
   async patch(id,patch,filter=''){
@@ -187,12 +187,44 @@ test('only a verified purchase of the chosen photo plan opens that workflow',asy
   assert.equal(order.amount,videoQuote(tid,BLACK_FRIDAY_END,plan).totalPaise);
   assert.equal(order.photoPlan,plan);assert.equal(order.unlocked,false);
   await assert.rejects(f.service.requirePlan(owner,id,tid,plan),{status:402});
-  await assert.rejects(f.service.order(owner,id,tid,otherPlan),{status:409});
   await assert.rejects(f.service.promo(owner,id,tid,code),{status:402});
   const p=f.captured(order,{amount:order.amount});await f.service.verify(owner,id,tid,f.response(p));
   assert.equal((await f.service.requirePlan(owner,id,tid,plan)).photo_plan,plan);
   await assert.rejects(f.service.requirePlan(owner,id,tid,otherPlan),{status:402});
   await assert.rejects(f.service.requirePlan('other',id,tid,plan),{status:404});
+  await assert.rejects(f.service.order(owner,id,tid,otherPlan),{status:409});
   assert.equal((await f.service.order(owner,id,tid,plan)).unlocked,true);assert.equal(f.created.length,1);
  }
+});
+test('unpaid customers may switch prices and reuse their original gateway order',async()=>{
+ const f=fixture(),id=randomUUID();
+ const diy=await f.service.order(owner,id,template,'diy');
+ const oneclick=await f.service.order(owner,id,template,'oneclick');
+ assert.notEqual(diy.orderId,oneclick.orderId);
+ assert.equal(oneclick.amount,videoQuote(template,Date.now(),'oneclick').totalPaise);
+ assert.equal(oneclick.savedQuotes.diy.amount,diy.amount);
+ assert.equal((await f.service.order(owner,id,template,'original')).amount,videoQuote(template).totalPaise);
+ assert.equal((await f.service.order(owner,id,template,'diy')).orderId,diy.orderId);
+ assert.equal(f.created.length,3);
+});
+test('a delayed capture of a previous choice unlocks precisely the purchased artwork',async()=>{
+ const f=fixture(),id=randomUUID(),diy=await f.service.order(owner,id,template,'diy');
+ const other=await f.service.order(owner,id,template,'oneclick');
+ const p=f.captured(diy,{amount:diy.amount});
+ const verified=await f.service.verify(owner,id,template,f.response(p));
+ assert.equal(verified.photoPlan,'diy');
+ assert.equal(verified.amount,diy.amount);
+ assert.equal((await f.service.requirePlan(owner,id,template,'diy')).status,'captured');
+ await assert.rejects(f.service.requirePlan(owner,id,template,'oneclick'),{status:402});
+ assert.equal(await f.service.webhook({payload:{payment:{entity:p}}}),true);
+ const duplicate=f.captured(other,{amount:other.amount});
+ await assert.rejects(f.service.verify(owner,id,template,f.response(duplicate)),{status:409});
+ assert.equal(f.rows.get(id).photo_checkouts.oneclick.duplicate_payment_id,duplicate.id);
+ assert.equal(f.rows.get(id).razorpay_payment_id,p.id);
+});
+test('switching while the existing order has an authorized payment waits for confirmation',async()=>{
+ const f=fixture(),id=randomUUID(),diy=await f.service.order(owner,id,template,'diy');
+ f.captured(diy,{status:'authorized',amount:diy.amount});
+ await assert.rejects(f.service.order(owner,id,template,'oneclick'),/being confirmed/);
+ assert.equal(f.created.length,1);
 });

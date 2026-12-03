@@ -44,8 +44,8 @@ export function BusyNotice({message,percent,secondsRemaining}:{message:string;pe
 }
 /** Move only the inner form once focus/keyboard sizing settles, never the page or canvas. */
 export function useComfortableFieldFocus(){
- useEffect(()=>{let timer:ReturnType<typeof setTimeout>,raf=0;const body=document.querySelector<HTMLElement>('.vp-form-body');if(!body)return;
-  const align=()=>{const field=document.activeElement;if(!(field instanceof HTMLElement)||!field.matches(fieldSelector)){body.style.paddingBottom='';return;}
+ useEffect(()=>{let timer:ReturnType<typeof setTimeout>,raf=0;let body:HTMLElement|null=null;
+  const align=()=>{body=document.querySelector<HTMLElement>('.vp-form-body');if(!body)return;const field=document.activeElement;if(!(field instanceof HTMLElement)||!field.matches(fieldSelector)){body.style.paddingBottom='';return;}
    const mobile=matchMedia('(max-width:760px)').matches,keyboard=mobile&&innerHeight-(visualViewport?.height||innerHeight)>120;
    const wrapper=field.closest<HTMLElement>('.tf-field')||field,box=body.getBoundingClientRect();
    // Only the keyboard session needs room below the final field to bring its label up.
@@ -55,7 +55,7 @@ export function useComfortableFieldFocus(){
   };
   const schedule=()=>{clearTimeout(timer);cancelAnimationFrame(raf);timer=setTimeout(()=>{raf=requestAnimationFrame(align);},140);};
   document.addEventListener('focusin',schedule);document.addEventListener('focusout',schedule);visualViewport?.addEventListener('resize',schedule);window.addEventListener('resize',schedule);
-  return()=>{clearTimeout(timer);cancelAnimationFrame(raf);body.style.paddingBottom='';document.removeEventListener('focusin',schedule);document.removeEventListener('focusout',schedule);visualViewport?.removeEventListener('resize',schedule);window.removeEventListener('resize',schedule);};
+  return()=>{clearTimeout(timer);cancelAnimationFrame(raf);if(body)body.style.paddingBottom='';document.removeEventListener('focusin',schedule);document.removeEventListener('focusout',schedule);visualViewport?.removeEventListener('resize',schedule);window.removeEventListener('resize',schedule);};
  },[]);
 }
 export function ActionBar({view,action,back,working,hidden,onHeight}:{view:EditorViewport;action:EditorAction;back:()=>void;working:boolean;hidden:boolean;onHeight:(height:number)=>void}){
