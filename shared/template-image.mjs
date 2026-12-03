@@ -1,4 +1,6 @@
 export const IMAGE_UPLOAD_BYTES=1048576;
+// Retain alpha when a browser can only encode a large scene as PNG.
+export const SCENE_PNG_UPLOAD_BYTES=4*IMAGE_UPLOAD_BYTES;
 export const IMAGE_SOURCE_BYTES=50*1048576;
 const extensions={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
 export const PHOTO_ACCEPT='image/jpeg,image/png,image/webp,image/heic,image/heif,image/heic-sequence,image/heif-sequence,.jpg,.jpeg,.png,.webp,.heic,.heif';
@@ -55,7 +57,8 @@ async function decodeImage(file,env,convertHeic){
 
 // Keep the original photo on the device; resize and encode only the uploaded copy.
 export async function optimise(file,kind='image',env=globalThis,convertHeic=loadHeic){
- if(kind!=='image')return file;
+ const scene=kind==='scene';
+ if(kind!=='image'&&!scene)return file;
  if(!file.size)throw Error('This photo is empty. Please select it again.');
  if(file.size>IMAGE_SOURCE_BYTES)throw Error('Please choose a photo under 50 MB. Large phone photos are resized automatically.');
  const decoded=await decodeImage(await imageSource(file),env,convertHeic);
@@ -65,7 +68,7 @@ export async function optimise(file,kind='image',env=globalThis,convertHeic=load
   const context=canvas.getContext('2d');
   if(!context)throw Error('Your browser could not prepare this photo. Please reopen this page in Safari or Chrome and try again.');
   const longest=Math.max(decoded.width,decoded.height);
-  let requestedType='image/webp';
+  let requestedType='image/webp',keepAlpha=false;
   for(let edge=Math.min(1800,longest);;edge=Math.max(320,Math.floor(edge*.75))){
    const scale=Math.min(1,edge/longest);
    canvas.width=Math.max(1,Math.round(decoded.width*scale));
@@ -75,12 +78,21 @@ export async function optimise(file,kind='image',env=globalThis,convertHeic=load
    for(const quality of [.86,.76,.66]){
     let blob=await new Promise(resolve=>canvas.toBlob(resolve,requestedType,quality));
     // Safari can return PNG for a WebP request. Never relabel its bytes as WebP.
-    // Use JPEG compression when that PNG is too large (PNG ignores quality).
+    // PNG ignores quality. Keep scene transparency, use JPEG for opaque photos.
     if(requestedType==='image/webp'&&(!blob||blob.type!=='image/webp')&&(!blob||blob.size>IMAGE_UPLOAD_BYTES)){
-     requestedType='image/jpeg';draw();
-     blob=await new Promise(resolve=>canvas.toBlob(resolve,requestedType,quality));
+     if(scene&&blob?.type==='image/png'){
+      const {data}=context.getImageData(0,0,canvas.width,canvas.height);
+      for(let i=3;i<data.length;i+=4)if(data[i]<128){keepAlpha=true;break;}
+     }
+     if(keepAlpha){
+      requestedType='image/png';
+      if(blob.size>SCENE_PNG_UPLOAD_BYTES)break;
+     }else{
+      requestedType='image/jpeg';draw();
+      blob=await new Promise(resolve=>canvas.toBlob(resolve,requestedType,quality));
+     }
     }
-    if(blob&&blob.size&&blob.size<=IMAGE_UPLOAD_BYTES&&extensions[blob.type]){
+    if(blob&&blob.size&&blob.size<=(keepAlpha?SCENE_PNG_UPLOAD_BYTES:IMAGE_UPLOAD_BYTES)&&extensions[blob.type]){
      const name=(file.name||'photo').replace(/\.[^.]+$/,'');
      return new File([blob],name+'.'+extensions[blob.type],{type:blob.type,lastModified:file.lastModified});
     }

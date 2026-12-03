@@ -4,7 +4,7 @@ import {videoActor} from '../server/video-assistance.mjs';
 import {characterService} from '../server/video-characters.mjs';
 import {characterEnabled,characterSetsEnabled,characterSetsRecoverable} from '../server/video-character-access.mjs';
 import {verifyCharacterWebhook} from '../server/video-character-provider.mjs';
-import {setPrediction} from '../server/video-photo-cutout.mjs';
+import {finishSceneCallback} from '../server/video-photo-cutout.mjs';
 import {videoStore} from '../server/video-personalise-store.mjs';
 import {characterSetService} from '../server/video-character-sets.mjs';
 export const config={maxDuration:300,memory:1024,api:{bodyParser:false}};
@@ -27,7 +27,7 @@ export default async function handler(req,res){try{
   if(!req.headers['webhook-id']||!req.headers['webhook-signature']||Math.abs(Date.now()/1000-Number(req.headers['webhook-timestamp']))>300)throw new HttpError(401,'Invalid callback signature.');
   if(!verifyCharacterWebhook(raw,req.headers,await service.provider.key()))throw new HttpError(401,'Invalid callback signature.');
   const b=JSON.parse(raw);if(typeof b.id!=='string')throw new HttpError(400,'Invalid callback.');
-  if(action==='cutout-callback'){const id=q.get('id'),attempt=q.get('attempt');if(!/^[a-f0-9-]{36}$/.test(id||'')||!/^[a-f0-9-]{36}$/.test(attempt||''))throw new HttpError(400,'Invalid callback.');await setPrediction(videoStore(),'media/'+id+'.json',attempt,b.id);return respond(res,200,{ok:true});}
+  if(action==='cutout-callback'){const id=q.get('id'),attempt=q.get('attempt');if(!/^[a-f0-9-]{36}$/.test(id||'')||!/^[a-f0-9-]{36}$/.test(attempt||''))throw new HttpError(400,'Invalid callback.');await finishSceneCallback(videoStore(),id,attempt,b.id,service.provider);return respond(res,200,{ok:true});}
   // Status and image URLs are fetched from Replicate again; never trust callback output data.
   waitUntil(action==='callback'?service.process(q.get('id')):characterSetService({allowSubmission:false}).resumeAfterCallback(q.get('id')));return respond(res,200,{ok:true});
  }

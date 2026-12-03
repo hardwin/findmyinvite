@@ -9,6 +9,13 @@ import {catalogVideo} from '../shared/video-catalog.mjs';
 import {videoStore,hash} from './video-personalise-store.mjs';
 import {del} from '@vercel/blob';
 const table='personalization_drafts';
+// Scene changes often save the same nine immutable files. Remember only files
+// already pinned to this owner and invitation. Draft revision checks still run.
+const pinnedMedia=new Map();
+function rememberPinned(key){
+ if(pinnedMedia.size>=512)pinnedMedia.delete(pinnedMedia.keys().next().value);
+ pinnedMedia.set(key,Date.now()+5*60*1000);
+}
 export const draftView=r=>({id:r.id,kind:r.kind,templateId:r.template_id,payload:r.payload,revision:r.revision,updatedAt:r.updated_at,lastJobId:r.last_job_id});
 export function draftService({query=db,store=videoStore()}={}){
  const one=async(path,options)=>(await query(path,options))?.[0]||null;
@@ -16,16 +23,22 @@ export function draftService({query=db,store=videoStore()}={}){
  async function pinBytes(key,bytes,type){try{await store.putBytes(key,bytes,type);}catch(e){const existing=await store.bytes(key).catch(()=>null);if(!existing||hash(existing)!==hash(bytes))throw e;}}
  async function pinMedia(owner,id,mediaId){
   if(!/^[a-f0-9-]{36}$/.test(mediaId||''))return;
+  const cacheKey=[store.local?'local':'private',owner,id,mediaId].join('/');
+  if(pinnedMedia.get(cacheKey)>Date.now())return;
   const saved=await store.read('media/'+mediaId+'.json'),m=saved?.value;
   if(!m||m.owner!==owner)throw new HttpError(404,'An uploaded file is unavailable. Select it again.');
   if(m.invitationId&&m.invitationId!==id)throw new HttpError(400,'Upload this photo to the current invitation.');
-  if(m.durable||m.status!=='ready')return;
+  if(m.durable||m.status!=='ready'){
+   if(m.durable&&m.status==='ready'&&m.invitationId===id)rememberPinned(cacheKey);
+   return;
+  }
   const base='persistent/'+owner+'/'+id+'/'+mediaId,key=base+'/original';
   if(m.status==='ready'){
    const bytes=await store.bytes(m.key);await pinBytes(key,bytes,m.contentType);
    if(m.cutoutKey)await pinBytes(base+'/cutout.png',await store.bytes(m.cutoutKey),'image/png');
   }
   await store.save('media/'+mediaId+'.json',{...m,invitationId:id,durable:true,expiresAt:null,...(m.status==='ready'?{key,...(m.cutoutKey?{cutoutKey:base+'/cutout.png'}:{})}:{})},{etag:saved.etag});
+  rememberPinned(cacheKey);
  }
  async function save(owner,b){
   const id=videoInvitationId(b.id);if(!['video','website'].includes(b.kind)||typeof b.templateId!=='string'||!b.payload||Array.isArray(b.payload)||typeof b.payload!=='object'||!Number.isInteger(b.revision)||b.revision<0)throw new HttpError(400,'Invalid draft.');

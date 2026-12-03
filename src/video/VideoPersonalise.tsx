@@ -10,6 +10,8 @@ import {invitationNames} from '../../shared/draft-display.mjs';
 import {assistedOrder,assistHeaders} from './assist';
 import {SCENE_UPLOAD_WORKFLOW,sceneUploadPrompt,uploadScenes,uploadedEveryScene,uploadReference,sceneRoles,sceneSubject,sceneChoiceReady,studioCoupleLayer} from '../../shared/scene-uploads.mjs';
 import {SceneReferences,type SceneReferencesMap} from './SceneReferences';
+import {SceneReview} from './SceneReview';
+import {SceneCutoutTask} from './SceneCutoutTask';
 import {SceneUploadCard} from './SceneUploadCard';
 import {VideoDelivery} from './VideoDelivery';
 import {FeedbackProvider,ActionBar,BusyNotice,useEditorIssue,useEditorViewport,useComfortableFieldFocus,useToastHeight,type EditorAction} from './editor-ui';
@@ -17,7 +19,7 @@ import {useEditorBack} from './useEditorBack';
 import {videoCustomerMessage as customerMessage} from '../../shared/video-customer-message.mjs';
 import {useDraft} from '../drafts/useDraft';
 import {privateVideoFile as privateFile} from './private-file';
-import {stageMedia,localMediaFile,localMediaUrl} from '../templates/local-media';
+import {stageMedia,localMediaFile} from '../templates/local-media';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {Play,Pause,Check,Flower2,Eye} from 'lucide-react';
 import {createVideoCompositor} from './create-compositor.mjs';
@@ -30,7 +32,7 @@ import {videoRequest as templateApi,interrupted} from './request';
 import {usesOriginalOonjalAudio,usesOriginalWereNextAudio,usesOriginalAnbilAvanAudio} from '../../shared/music-selection.mjs';
 import {trackProduct} from '../product-analytics';
 import {readSession} from '../auth-session';
-import {optimise} from '../../shared/template-image.mjs';
+import {optimise,SCENE_PNG_UPLOAD_BYTES,IMAGE_UPLOAD_BYTES} from '../../shared/template-image.mjs';
 import {upload} from '@vercel/blob/client';
 import AuthModal from '../AuthModal';
 import type {VideoMasterManifest,VideoPersonalization,VideoRenderJob,CharacterProfile} from './types';
@@ -59,6 +61,8 @@ function VideoEditor(){
  useEffect(()=>{try{localStorage.setItem('fmi-video-preview-hidden',previewHidden?'1':'0');}catch{}if(previewHidden){setPreviewExpanded(false);setPlaying(false);}},[previewHidden]);
  const [personalPhotosEnabled,setPersonalPhotosEnabled]=useState(false),[photoError,setPhotoError]=useState('');
  const [sceneUploadIssue,setSceneUploadIssue]=useState<{slot:string;message:string}|null>(null);
+ const [uploadingSlot,setUploadingSlot]=useState('');
+ const [cutoutIssues,setCutoutIssues]=useState<Record<string,string>>({}),[cutoutRetries,setCutoutRetries]=useState<Record<string,number>>({});
  const [photoLoadAttempt,setPhotoLoadAttempt]=useState(0);
  const [references,setReferences]=useState<SceneReferencesMap>({}),[sceneIndex,setSceneIndex]=useState(0),[sceneChecks,setSceneChecks]=useState<Record<string,string>>({});
  const selectedVersion=isVersionedVideo(templateId)?videoNewOrSavedVersion(templateId,draft.initial):undefined;
@@ -109,9 +113,17 @@ function VideoEditor(){
    for(const [slot,value] of Object.entries(raw?.pending||{})){if(slot!=='__music'&&raw?.photoWorkflow!==SCENE_UPLOAD_WORKFLOW)continue;const p=value as any;setPending(current=>({...current,[slot]:{...p,url:'',originalUrl:''}}));}
   }catch{setError('Some saved details need attention. Your saved draft has been kept.');}
  },[draft.ready,draft.id,draft.owner,config]);
- const draftPayload=()=>({...(isVersionedVideo(templateId)?{masterVersion:config?.master.version??videoNewOrSavedVersion(templateId,draft.initial)}:{}),content,step:legacyVideoStep(VIDEO_FORM.steps[step].id),formStepId:VIDEO_FORM.steps[step].id,formVersion:VIDEO_FORM_VERSION,personalPhotosEnabled,...(characterProfile?{charactersChoice:personalPhotosEnabled?'personal':'original'}:{}),photoWorkflow:SCENE_UPLOAD_WORKFLOW,sceneChecks,sceneUploadSlot:sceneCard?.slot,job,jobContent,references,pending:Object.fromEntries(Object.entries(pending).map(([k,p])=>[k,{id:p.id,mode:p.mode,localId:p.localId,optionId:p.optionId}]))});
+ const savingRoute=useRef<{invitation:string;from:string;slot:string;step:string}|null>(null);
+ const route=savingRoute.current;
+ const savingHere=route&&route.invitation===invitationId&&route.from===sceneCard?.slot&&VIDEO_FORM.steps[step].id==='characters';
+ const savedStep=savingHere?route.step:VIDEO_FORM.steps[step].id;
+ const draftPayload=()=>({...(isVersionedVideo(templateId)?{masterVersion:config?.master.version??videoNewOrSavedVersion(templateId,draft.initial)}:{}),content,step:legacyVideoStep(savedStep),formStepId:savedStep,formVersion:VIDEO_FORM_VERSION,personalPhotosEnabled,...(characterProfile?{charactersChoice:personalPhotosEnabled?'personal':'original'}:{}),photoWorkflow:SCENE_UPLOAD_WORKFLOW,sceneChecks,sceneUploadSlot:savingHere?route.slot:sceneCard?.slot,job,jobContent,references,pending:Object.fromEntries(Object.entries(pending).map(([k,p])=>[k,{id:p.id,mode:p.mode,localId:p.localId,optionId:p.optionId}]))});
  const payloadRef=useRef(draftPayload());payloadRef.current=draftPayload();
- useEffect(()=>{contentRef.current=activeContent;if(draft.ready&&invitationId===draft.id)draft.update(draftPayload(),touched);},[content,activeContent,personalPhotosEnabled,sceneIndex,sceneChecks,step,job,jobContent,pending,references,draft.ready,invitationId,touched]);
+ useEffect(()=>{
+  contentRef.current=activeContent;
+  if(draft.ready&&invitationId===draft.id)draft.update(payloadRef.current,touched);
+  if(route&&route.invitation===invitationId&&sceneCard?.slot===route.slot&&VIDEO_FORM.steps[step].id===route.step)savingRoute.current=null;
+ },[content,activeContent,personalPhotosEnabled,sceneIndex,sceneChecks,step,job,jobContent,pending,references,draft.ready,invitationId,touched]);
  async function saveDraft(){setTouched(true);draft.update(payloadRef.current,true);await draft.flush();if(draft.record?.conflict)throw Error('Reload the saved draft before continuing.');}
  useEffect(()=>setChecked(false),[activeContent]);
  useEffect(()=>{if(owner==='guest'||VIDEO_FORM.steps[step].id!=='review'||!personalReady||!draft.ready||!invitationId)return;
@@ -127,12 +139,32 @@ function VideoEditor(){
  useEffect(()=>{setConfig(null);setConfigError('');if(!draft.ready||!draft.id)return;let active=true;const version=isVersionedVideo(templateId)?'&masterVersion='+videoNewOrSavedVersion(templateId,draft.initial):'';templateApi<any>(API+'?template='+encodeURIComponent(templateId)+version+'&invitationId='+encodeURIComponent(draft.id)).then(c=>{if(active)setConfig(c);}).catch(e=>{if(active)setConfigError(e.message);});return()=>{active=false;};},[templateId,draft.ready,draft.id,draft.owner,configAttempt]);
  useEffect(()=>()=>{urls.current.forEach(URL.revokeObjectURL);},[]);
  const photoKey=JSON.stringify(activeContent.photos);
- useEffect(()=>{let active=true;const created:string[]=[],next:Record<string,{url:string;mode:string}>={};setLoadedPhotoKey('');setPhotoURLs({});setPhotoError('');Promise.all(Object.entries(activeContent.photos||{}).map(async([slot,p])=>{const b=await privateFile(`${API}?action=media&id=${p!.id}${p!.mode==='cutout'?'&cutout=1':characterProfile?'&preview=1':''}`);if(!active)return;const url=URL.createObjectURL(b);created.push(url);next[slot]={url,mode:p!.mode};})).then(()=>{if(active){setPhotoURLs(next);setLoadedPhotoKey(photoKey);}}).catch(()=>{if(active){setPhotoError('A selected photo is unavailable. Replace it in Review or switch off Use personal photos.');setPreviewError('A selected photo is unavailable. Open Review to replace it or use the original characters.');}});return()=>{active=false;created.forEach(URL.revokeObjectURL);};},[photoKey,owner,photoLoadAttempt]);
- const pendingMediaKey=JSON.stringify(Object.entries(pending).filter(([slot])=>slot!=='__music').map(([slot,p])=>[slot,p.id,p.localId]));
- useEffect(()=>{if(!personalPhotosEnabled)return;let live=true;for(const [slot,p] of Object.entries(pending)){if(slot==='__music'||p.url)continue;void(p.id?privateFile(API+'?action=media&id='+p.id):localMediaFile(p.localId!)).then(blob=>{if(!live)return;const url=URL.createObjectURL(blob);urls.current.push(url);setPending(current=>current[slot]?.id===p.id&&current[slot]?.localId===p.localId?{...current,[slot]:{...current[slot],url,originalUrl:url,error:''}}:current);}).catch(()=>{if(live)setPending(current=>current[slot]?{...current,[slot]:{...current[slot],error:'This saved photo is unavailable. Select it again or remove it.'}}:current);});}return()=>{live=false;};},[pendingMediaKey,personalPhotosEnabled,owner]);
+ const photosStep=VIDEO_FORM.steps[step].id==='characters';
+ const hiddenScenePreview=photosStep&&(previewHidden||view.mobile&&!previewExpanded);
+ const visiblePhotoSlot=hiddenScenePreview?sceneCard?.slot:undefined;
+ const photoFiles=useMemo(()=>new Map<string,Promise<string>>(),[owner,invitationId]);
+ useEffect(()=>()=>{for(const file of photoFiles.values())void file.then(url=>URL.revokeObjectURL(url),()=>{});},[photoFiles]);
+ useEffect(()=>{
+  let active=true;
+  const photos=Object.entries(activeContent.photos||{}),used=new Set(photos.map(([,p])=>p!.id+'/'+p!.mode));
+  for(const [key,file] of photoFiles)if(!used.has(key)){photoFiles.delete(key);void file.then(url=>URL.revokeObjectURL(url),()=>{});}
+  setPhotoError('');
+  const visible=hiddenScenePreview?photos.filter(([slot])=>slot===visiblePhotoSlot):photos;
+  void Promise.all(visible.map(async([slot,value])=>{
+   const p=value!,key=p.id+'/'+p.mode;
+   let file=photoFiles.get(key);
+   if(!file){
+    file=privateFile(API+'?action=media&id='+p.id+(p.mode==='cutout'?'&cutout=1':characterProfile?'&preview=1':'')).then(blob=>URL.createObjectURL(blob));
+    photoFiles.set(key,file);void file.catch(()=>{if(photoFiles.get(key)===file)photoFiles.delete(key);});
+   }
+   return [slot,{url:await file,mode:p.mode}] as const;
+  })).then(entries=>{if(active){setPhotoURLs(Object.fromEntries(entries));setLoadedPhotoKey(hiddenScenePreview?'':photoKey);}})
+   .catch(()=>{if(active){setPhotoError('A scene image couldn’t load. Open its scene to retry.');setLoadedPhotoKey('');}});
+  return ()=>{active=false;};
+ },[photoKey,photoFiles,photoLoadAttempt,hiddenScenePreview,visiblePhotoSlot]);
  useEffect(()=>{
   if(!config||!canvas.current)return;setPlaying(false);setPreviewReady(false);
-  if(loadedPhotoKey!==photoKey)return;
+  if(hiddenScenePreview||loadedPhotoKey!==photoKey)return;
   let active=true,r:any;setPreviewError('');
   try{r=createVideoCompositor(canvas.current,config.master);}catch{setPreviewError('The preview could not start. Tap Retry preview to try again.');return;}
   const timer=setTimeout(()=>{if(active)setPreviewError('The preview is taking too long to load. Check your connection and tap Retry preview.');},30000);
@@ -157,7 +189,7 @@ function VideoEditor(){
    if(r.loaded){renderer.current=r;setPreviewReady(true);}
   }).finally(()=>clearTimeout(timer));
   return()=>{active=false;clearTimeout(timer);r.dispose();if(renderer.current===r)renderer.current=null;};
- },[config,photoURLs,personalPhotosEnabled,loadedPhotoKey,photoKey,previewAttempt,sceneChecks.couple]);
+ },[config,photoURLs,personalPhotosEnabled,loadedPhotoKey,photoKey,previewAttempt,sceneChecks.couple,hiddenScenePreview]);
  useEffect(()=>{let active=true,objectURL='';setMusicURL('');if(content.music.mode==='library')setMusicURL(libraryMusicUrl(content.music.id));else if(content.music.mode==='upload')privateFile(`${API}?action=media&id=${content.music.id}`).then(blob=>{if(active){objectURL=URL.createObjectURL(blob);setMusicURL(objectURL);}}).catch(e=>{if(active)setError(e.message);});return()=>{active=false;if(objectURL)URL.revokeObjectURL(objectURL);};},[content.music.mode,content.music.id,owner]);
  const audioController=useRef<ReturnType<typeof createPreviewAudio>|null>(null);
  const audioState=useRef({playing,previewReady,previewError});audioState.current={playing,previewReady,previewError};
@@ -199,8 +231,8 @@ function VideoEditor(){
  }
  async function togglePlayback(){if(playing){setPlaying(false);return;}const r=renderer.current;if(!r)return;const at=frame===totalFrames-1?0:frame;if(at!==frame){setFrame(at);frameRef.current=at;}try{audioController.current?.start();await r.setPlayback?.(true,at);setPlaying(true);}catch{setPreviewError('Tap Load preview to allow video playback on this device, then press Play.');}}
  async function run(task:()=>Promise<void>,report:(message:string)=>void=setError){if(busy)return;setBusy(true);setError('');try{await task();}catch(e){report((e as Error).message);}finally{setBusy(false);}}
- async function uploadMedia(processed:File,kind:'image'|'audio',slot?:string){
-  await draft.flush();const reserved=await templateApi<{id:string;pathname:string}>(API+'?action=reserve',{kind,templateId,invitationId,...(slot?{sceneSlot:slot}:{})});const token=await templateToken();
+ async function uploadMedia(processed:File,kind:'image'|'audio'){
+  await draft.flush();const reserved=await templateApi<{id:string;pathname:string}>(API+'?action=reserve',{kind,templateId,invitationId});const token=await templateToken();
   if(config?.localUploads){const response=await fetch(API+'?action=local-upload&id='+reserved.id,{method:'POST',headers:{...assistHeaders(),Authorization:'Bearer '+token,'Content-Type':processed.type},body:processed});if(!response.ok)throw Error((await response.json()).error||'Upload failed.');}
   else{await upload(reserved.pathname,processed,{access:'private',handleUploadUrl:API+'?action=upload',headers:{...assistHeaders(),Authorization:'Bearer '+token},multipart:processed.size>4*1048576});await templateApi(API+'?action=complete&id='+reserved.id,{});}
   return reserved.id;
@@ -214,35 +246,91 @@ function VideoEditor(){
   const next={...latest,references:updated};
   payloadRef.current=next;setReferences(updated);setTouched(true);draft.update(next,true);await draft.flush();
  }
- async function uploadStaged(localId:string,slot?:string){
-  const processed=await localMediaFile(localId),id=await uploadMedia(processed,slot?'image':'audio',slot);
-  if(slot){
-   const latest=payloadRef.current,next={...latest,pending:{...latest.pending,[slot]:{id,localId,mode:'cutout' as const,optionId:undefined}}};
-   payloadRef.current=next;draft.update(next,true);
-   setPending(p=>({...p,[slot]:{...p[slot],id}}));await draft.flush();
-  }else{setContent(c=>({...c,music:{mode:'upload',id}}));setPending(p=>{const next={...p};delete next.__music;return next;});}
+ function finishCutout(slot:string,id:string){
+  const latest=payloadRef.current;
+  if(latest.pending[slot]?.id!==id)return;
+  const content={...latest.content,photos:{...latest.content.photos,[slot]:{id,mode:'cutout' as const,confirmed:true}}};
+  const checks={...latest.sceneChecks,[slot]:latest.sceneChecks[slot]==='choosing-studio'?'choosing-studio':id},rest={...latest.pending};delete rest[slot];
+  const next={...latest,content,sceneChecks:checks,pending:rest};
+  payloadRef.current=next;draft.update(next,true);
+  setTouched(true);setContent(content);setSceneChecks(checks);
+  setPending(prev=>{if(prev[slot]?.id!==id)return prev;const copy={...prev};delete copy[slot];return copy;});
  }
- async function addFile(file:File,slot?:string){if(!requireAccount())return;await run(async()=>{const processed=slot?await optimise(file,'image'):file;if(processed.size>(slot?1:20)*1048576)throw Error('This file is too large. Please choose a smaller file.');const localId=await stageMedia(processed,slot?'image':'audio'),url=await localMediaUrl(localId);setTouched(true);const p={id:'',localId,url,originalUrl:url,mode:'cutout' as const};setPending(current=>({...current,[slot||'__music']:p}));draft.update({...draftPayload(),pending:{...draftPayload().pending,[slot||'__music']:{id:'',localId,mode:'cutout'}}},true);await draft.flush();await uploadStaged(localId,slot);
-  if(slot){const scene=master?.scenes.find(s=>s.id===(slot==='couple'?'closing':slot));if(scene){setPlaying(false);setFrame(scene.reviewFrame||scene.start+18);}}
- },slot?message=>setSceneUploadIssue({slot,message}):setError);}
- async function retryUpload(slot:string){const p=pending[slot];if(!p?.localId)return;setSceneUploadIssue(null);await run(()=>uploadStaged(p.localId!,slot==='__music'?undefined:slot),slot==='__music'?setError:message=>setSceneUploadIssue({slot,message}));}
- async function confirmScene(choice?:'studio'|{id:string;mode:'cutout'|'prepared'}){
-  if(!sceneCard||!definition)return;
-  const slot=sceneCard.slot,latest=payloadRef.current;
-  const photoKey=slot as keyof typeof latest.content.photos,photos={...latest.content.photos};
-  if(choice==='studio')delete photos[photoKey];
-  else if(choice)photos[photoKey]={...choice,confirmed:true};
-  if(choice!=='studio'&&!photos[photoKey]?.confirmed)return;
-  const nextContent={...latest.content,photos};
-  const nextPending={...latest.pending};delete nextPending[slot];
-  const checks={...latest.sceneChecks,[slot]:choice==='studio'?'studio':photos[photoKey]!.id};
-  const last=sceneIndex===photoSlots.length-1,missing=photoSlots.findIndex(s=>!sceneChoiceReady(photos[s.slot as keyof typeof photos],checks[s.slot])||nextPending[s.slot]);
-  const finished=last&&missing<0,nextIndex=last?(finished?sceneIndex:missing):sceneIndex+1;
-  const formStepId=finished?'review':'characters';
-  const next={...latest,formStepId,step:legacyVideoStep(formStepId),sceneChecks:checks,content:nextContent,pending:nextPending,sceneUploadSlot:photoSlots[nextIndex].slot};
-  draft.update(next,true);await draft.flush();if(draft.getRecord()?.conflict)throw Error('Reload the saved invitation.');
-  payloadRef.current=next;setTouched(true);setSceneChecks(checks);setContent(nextContent);setPending(prev=>{const copy={...prev};delete copy[slot];return copy;});setSceneIndex(nextIndex);
-  if(finished)move(VIDEO_FORM.steps.findIndex(s=>s.id==='review'));
+ function retryCutout(id:string){
+  setCutoutIssues(prev=>{const copy={...prev};delete copy[id];return copy;});
+  setCutoutRetries(prev=>({...prev,[id]:(prev[id]||0)+1}));
+ }
+ async function advanceScene(slot:string,studio=false,source?:{id:string;localId:string}){
+  const latest=payloadRef.current,photos={...latest.content.photos},checks={...latest.sceneChecks},rest={...latest.pending};
+  const photoSlot=slot as keyof typeof photos;
+  if(source){
+   rest[slot]={id:source.id,localId:source.localId,mode:'cutout',optionId:undefined};
+   checks[slot]='processing';delete photos[photoSlot];
+  }else if(studio){delete photos[photoSlot];delete rest[slot];checks[slot]='studio';}
+  else if(photos[photoSlot])checks[slot]=photos[photoSlot]!.id;
+  const index=photoSlots.findIndex(s=>s.slot===slot);
+  const missing=photoSlots.findIndex(s=>!rest[s.slot]?.id&&!sceneChoiceReady(photos[s.slot as keyof typeof photos],checks[s.slot]));
+  const last=index===photoSlots.length-1,done=last&&missing<0;
+  const nextIndex=last?(done?index:missing):index+1;
+  const navigate=latest.formStepId==='characters'&&latest.sceneUploadSlot===slot;
+  const formStepId=navigate&&done?'review':latest.formStepId;
+  const content={...latest.content,photos};
+  const next={...latest,formStepId,step:legacyVideoStep(formStepId),sceneUploadSlot:navigate?photoSlots[nextIndex].slot:latest.sceneUploadSlot,content,sceneChecks:checks,pending:rest};
+  const target={invitation:invitationId,from:slot,slot:next.sceneUploadSlot!,step:formStepId};
+  if(navigate)savingRoute.current=target;
+  payloadRef.current=next;draft.update(next,true);
+  setTouched(true);setSceneChecks(checks);setContent(content);
+  setPending(prev=>{const copy={...prev};if(source)copy[slot]={...prev[slot],...source,mode:'cutout'};else if(studio)delete copy[slot];return copy;});
+  if(source||assistedOrder()){
+   try{await draft.flush();}catch(error){if(savingRoute.current===target)savingRoute.current=null;throw error;}
+   if(draft.getRecord()?.id!==invitationId||draft.getRecord()?.owner!==owner)return;
+  }
+  if(navigate&&payloadRef.current.formStepId===formStepId&&payloadRef.current.sceneUploadSlot===next.sceneUploadSlot){
+   setSceneIndex(nextIndex);if(done)setStep(VIDEO_FORM.steps.findIndex(s=>s.id==='review'));
+  }
+ }
+ async function uploadStaged(localId:string,slot?:string,file?:File){
+  const processed=file||await localMediaFile(localId);
+  if(slot){
+   // Only the first upload needs to wait for a newly created invitation.
+   if(!draft.getRecord()?.revision)await draft.flush();
+   if(draft.getRecord()?.conflict)throw Error('Reload the saved invitation before uploading.');
+   const token=await templateToken();
+   const query=new URLSearchParams({action:'scene-upload',templateId,invitationId,slot});
+   const response=await fetch(API+'?'+query,{method:'POST',headers:{...assistHeaders(),Authorization:'Bearer '+token,'Content-Type':'application/octet-stream','X-FMI-Image-Type':processed.type},body:processed,signal:AbortSignal.timeout(90000)});
+   if(!response.ok)throw Error((await response.json()).error||'Your upload didn’t finish.');
+   const {id}=await response.json();
+   if(draft.getRecord()?.id!==invitationId||draft.getRecord()?.owner!==owner)return;
+   await advanceScene(slot,false,{id,localId});
+  }else{
+   const id=await uploadMedia(processed,'audio');
+   setContent(c=>({...c,music:{mode:'upload',id}}));setPending(p=>{const next={...p};delete next.__music;return next;});
+  }
+ }
+ async function addFile(file:File,slot?:string){
+  if(!requireAccount())return;
+  setUploadingSlot(slot||'');
+  try{await run(async()=>{
+   const processed=slot?await optimise(file,'scene'):file;
+   if(processed.size>(slot?(processed.type==='image/png'?SCENE_PNG_UPLOAD_BYTES:IMAGE_UPLOAD_BYTES):20*1048576))throw Error('This file is too large. Please choose a smaller file.');
+   const localId=await stageMedia(processed,slot?'image':'audio'),key=slot||'__music';
+   const url=URL.createObjectURL(processed);urls.current.push(url);
+   const staged={id:'',localId,mode:'cutout' as const,optionId:undefined};
+   const latest=payloadRef.current,next={...latest,pending:{...latest.pending,[key]:staged}};
+   payloadRef.current=next;draft.update(next,true);setTouched(true);
+   setPending(current=>({...current,[key]:{...staged,url,originalUrl:url}}));
+   await uploadStaged(localId,slot,processed);
+  },slot?message=>setSceneUploadIssue({slot,message}):setError);}finally{setUploadingSlot('');}
+ }
+ async function retryUpload(slot:string){
+  const p=pending[slot];if(!p?.localId)return;
+  setSceneUploadIssue(null);setUploadingSlot(slot);
+  try{await run(()=>uploadStaged(p.localId!,slot==='__music'?undefined:slot),slot==='__music'?setError:message=>setSceneUploadIssue({slot,message}));}finally{setUploadingSlot('');}
+ }
+ async function confirmScene(choice?:'studio'){
+  if(!sceneCard)return;
+  await advanceScene(sceneCard.slot,choice==='studio');
+  void draft.flush().catch(()=>{});
  }
  function move(index:number){if(index<0||index>=VIDEO_FORM.steps.length)return;if(document.activeElement instanceof HTMLElement)document.activeElement.blur();void draft.flush().catch(()=>{});setError('');setPlaying(false);setStep(index);const stepScene=(VIDEO_FORM.steps[index] as any).scene;const scene=master?.scenes.find(s=>s.id===stepScene)||master?.scenes[0];if(scene)setFrame(scene.reviewFrame??scene.start+18);}
  function selectScene(sceneId:string){const target=master?.scenes.find(s=>s.id===sceneId);if(!target)return;setPlaying(false);setFrame(target.reviewFrame??target.start+18);const index=VIDEO_FORM.steps.findIndex(s=>'scene' in s&&s.scene===sceneId&&s.questions.length>0);if(index>=0&&VIDEO_FORM.steps[step].questions.length>0){setStep(index);setError('');} }
@@ -261,6 +349,10 @@ function VideoEditor(){
  function validateFields(stepId?:string){const errors=formErrors(VIDEO_FORM,content,stepId);const keys=Object.keys(errors);if(!keys.length)return true;setValidated(v=>({...v,...Object.fromEntries(keys.map(k=>[k,true]))}));revealField(keys[0]);return false;}
  function openPhotos(){const index=VIDEO_FORM.steps.findIndex(s=>s.id===(photoSlots.length?'characters':'review'));if(index!==step)move(index);requestAnimationFrame(()=>document.getElementById('personal-photos')?.scrollIntoView({block:'center'}));}
  function focusField(target:EventTarget){if(!(target instanceof HTMLElement)||!target.id.startsWith('video-'))return;const field=target.id.slice(6),map:Record<string,string>={blessing1:'opening',blessing2:'opening',invitationHeading:'invitation',greeting:'invitation',groom:'groom',groomTitle:'groom',groomLabel:'groom',bride:'bride',brideTitle:'bride',brideLabel:'bride',familyHeading:'family',groomParentsLabel:'family',groomFather:'family',groomMother:'family',brideParentsLabel:'family',brideFather:'family',brideMother:'family',ceremonyHeading:'ceremony',weddingDate:'ceremony',weddingTime:'ceremony',weddingEnd:'ceremony',venueHeading:'venue',church:'venue',address:'venue',receptionHeading:'reception',receptionDate:'reception',receptionTime:'reception',receptionEnd:'reception',receptionVenue:'reception',receptionAddress:'reception',hostHeading:'hosts',host1:'hosts',host2:'hosts',closing1:'closing',closing2:'closing',saveDateHeading:'closing'};const current=VIDEO_FORM.steps[step],question=current.questions.find(q=>q.path===field),sceneId=question?.scene||(current.scene&&question?current.scene:definition?.fieldScene?.[field]||map[field]);const s=master?.scenes.find(s=>s.id===sceneId);if(s){setPlaying(false);setFrame(s.reviewFrame||s.start+18);}}
+ const unfinished=photoSlots.find(({slot})=>!pending[slot]?.id&&!sceneChoiceReady(content.photos[slot as keyof typeof content.photos],sceneChecks[slot]));
+ const failedSlot=photoSlots.find(({slot})=>cutoutIssues[pending[slot]?.id]);
+ const processingScenes=photoSlots.some(({slot})=>pending[slot]?.id);
+ function editScene(slot:string){setSceneIndex(Math.max(0,photoSlots.findIndex(s=>s.slot===slot)));openPhotos();}
  const checkout=<VideoCheckout templateId={templateId} key={invitationId} purchase={purchase} busy={busy} onApply={applyPromo}/>;
  const current=VIDEO_FORM.steps[step] as typeof VIDEO_FORM.steps[number]&{note?:string;shared?:{step:string;label:string;fields:string[]}[]},scene=config?sceneAt(master!,frame):null,questions=current.questions.map(q=>({...q,key:q.path}));
  const sceneSteps=VIDEO_FORM.steps.filter(s=>'scene' in s&&s.questions.length>0),sceneNumber=sceneSteps.indexOf(current)+1;
@@ -284,6 +376,9 @@ function VideoEditor(){
   if(job&&['queued','running'].includes(job.status))action={label:'Creating your video…',reason:'Your video is being created. You can leave and return later.',disabled:true,run:()=>{}};
   else if(job?.status==='ready'&&!staleJob&&!Object.keys(visiblePending).length)action={label:/Instagram/i.test(navigator.userAgent)?'Download options':'Download HD MP4',reason:'Your video is ready.',run:download};
   else if(owner==='guest')action={label:'Sign in to continue',reason:'Sign in to save your invitation and continue.',run:()=>setSignin(true)};
+  else if(failedSlot)action={label:'Review scene image',reason:'One image needs attention.',run:()=>editScene(failedSlot.slot)};
+  else if(!personalReady&&unfinished)action={label:'Continue scene choices',reason:'Choose artwork for each scene before checkout.',run:()=>editScene(unfinished.slot)};
+  else if(!personalReady&&processingScenes)action={label:'Finishing scene images…',reason:'Your images are saved. Background removal is running.',disabled:true,run:()=>{}};
   else if(!personalReady)action={label:'Continue scene choices',reason:'Choose artwork for each scene before checkout.',run:openPhotos};
   else if(Object.keys(visiblePending).length)action={label:'Review pending upload',reason:'Confirm, retry or remove the pending upload before continuing.',run:()=>{if(visiblePending.__music)move(VIDEO_FORM.steps.findIndex(s=>s.id==='music'));else openPhotos();}};
   else if(Object.keys(allErrors).length)action={label:'Check invitation details',reason:'Some required details need attention before you can create your video.',run:()=>{validateFields();}};
@@ -294,7 +389,7 @@ function VideoEditor(){
  }
  const progressMessage=inlineScene?'':busy?'Please wait…':current.id==='review'&&job&&['queued','running'].includes(job.status)?'Creating your video…':'';
  if(!definition||!config)return <main className="vp-page"><div className="vp-unavailable"><h1>{!definition||configError||draft.error?'Template unavailable':'Loading your invitation'}</h1><p role="status">{customerMessage(configError||draft.error,'Please wait while your invitation loads.')}</p>{(configError||draft.error)&&<button type="button" onClick={()=>draft.error?location.reload():setConfigAttempt(n=>n+1)}>Retry</button>} <a href="/templates?kind=video">Invitation videos</a>{owner==='guest'&&new URLSearchParams(location.search).has('draft')&&<p><button type="button" onClick={()=>setSignin(true)}>Sign in to open your saved invitation</button></p>}</div>{signin&&<AuthModal onClose={()=>setSignin(false)} returnTo={location.pathname+location.search}/>}</main>;
- return <main className="vp-page vp-editor-shell" style={{top:view.top,left:view.left,width:view.width,height:view.height}}><audio ref={previewAudio} src={musicURL||undefined} preload="metadata" onPlay={e=>claimMusic(e.currentTarget)}/><div className="vp-layout"><FloatingPreview view={view} footerHeight={footerHeight+toastHeight} hidden={previewHidden||inlineScene&&view.mobile&&!previewExpanded} onHide={()=>{setPlaying(false);setPreviewHidden(true);setPreviewExpanded(false);}} expanded={previewExpanded&&!previewHidden} onExpandedChange={expanded=>{if(expanded)setPreviewHidden(false);setPreviewExpanded(expanded);}} playing={playing} ready={previewReady&&!previewError} onPlay={()=>void togglePlayback()}><div className="vp-film"><canvas ref={canvas} width="720" height="1280" aria-label="Personalized invitation video preview"/>{(!previewReady||!playing&&renderedFrame!==frame||previewError)&&<div className="vp-film-message"><Flower2 size={32}/><h2>{previewError?'Check your invitation':'Loading your invitation'}</h2><p>{previewError?customerMessage(previewError,'The preview could not load. Please tap Retry preview.'):'A moment of anticipation…'}</p>{previewError&&<button type="button" className="vp-primary" onClick={retryPreview}>{previewError.includes('Tap Load preview')?'Load preview':'Retry preview'}</button>}</div>}<span className="vp-preview-tag">LIVE PREVIEW</span></div><div className="vp-player"><button onClick={togglePlayback} disabled={!previewReady||!!previewError} aria-label={playing?'Pause preview':'Play full video'}>{playing?<Pause size={18}/>:<Play size={18}/>}</button><span>{scene?'Scene '+(master!.scenes.indexOf(scene)+1)+' · '+scene.name:'Your invitation'}<small>{(frame/fps).toFixed(1)} / {totalSeconds.toFixed(1)} seconds</small></span><label><input type="checkbox" checked={loop} onChange={e=>{setPlaying(false);setLoop(e.target.checked);}}/>Loop scene</label></div><input className="vp-scrub" aria-label="Video position" type="range" min="0" max={totalFrames-1} value={frame} onChange={e=>{setPlaying(false);setFrame(Number(e.target.value));}}/><div className="vp-scenes" aria-label="Jump to a scene">{master?.scenes.map((s,i)=><button key={s.id} aria-label={s.name} aria-pressed={scene?.id===s.id} onClick={()=>selectScene(s.id)}>{i+1}</button>)}</div></FloatingPreview><section className="vp-form" inert={previewExpanded||!draft.ready||invitationId!==draft.id} onFocusCapture={e=>focusField(e.target)} onChangeCapture={()=>setTouched(true)}><header className="vp-step-header">{assistedOrder()&&<div className="vp-assist-banner">Editing for customer · Order {assistedOrder()?.slice(0,8)}</div>}<nav ref={stepNav} aria-label="Personalization steps">{VIDEO_FORM.steps.map((s,i)=><button key={s.id} className={i===step?'active':''} aria-current={i===step?'step':undefined} onClick={()=>move(i)}><span>{i+1}</span>{s.title}</button>)}</nav><div className="vp-step-title"><div><p className="vp-eyebrow">{sceneNumber?'SCENE '+sceneNumber+' OF '+sceneSteps.length:'STEP '+(step+1)+' OF '+VIDEO_FORM.steps.length}</p><h2 ref={heading} tabIndex={-1}>{current.title}</h2>{config?.templateCode&&<p className="di-template-code">{config.templateCode} · {definition.name}</p>}</div>{(previewHidden||inlineScene&&view.mobile&&!previewExpanded)&&<button type="button" className="vp-show-preview" onClick={()=>{setPreviewHidden(false);if(inlineScene&&view.mobile)setPreviewExpanded(true);}}><Eye size={16}/>Show preview</button>}</div></header><div className="vp-form-body">{draft.error&&<p role="alert" className="vp-error">{customerMessage(draft.error,'Your changes are saved on this device. Please retry saving to your account.')} <button onClick={()=>void draft.reload()}>Reload saved version</button></p>}{error&&<p role="alert" className="vp-error">{customerMessage(error)}</p>}{notice&&<p role="status">{customerMessage(notice)}</p>}{config&&!config.ready&&<p className="vp-notice">This invitation is still being prepared. Downloads will be available soon.</p>}
+ return <main className="vp-page vp-editor-shell" style={{top:view.top,left:view.left,width:view.width,height:view.height}}>{personalPhotosEnabled&&invitationId===draft.id&&Object.entries(pending).map(([slot,p])=>slot!=='__music'&&p.id?<SceneCutoutTask key={invitationId+'/'+slot+'/'+p.id} id={p.id} retry={cutoutRetries[p.id]||0} onReady={()=>finishCutout(slot,p.id)} onError={message=>setCutoutIssues(prev=>({...prev,[p.id]:customerMessage(message,'Try background removal again.')}))}/>:null)}<audio ref={previewAudio} src={musicURL||undefined} preload="metadata" onPlay={e=>claimMusic(e.currentTarget)}/><div className="vp-layout"><FloatingPreview view={view} footerHeight={footerHeight+toastHeight} hidden={previewHidden||inlineScene&&view.mobile&&!previewExpanded} onHide={()=>{setPlaying(false);setPreviewHidden(true);setPreviewExpanded(false);}} expanded={previewExpanded&&!previewHidden} onExpandedChange={expanded=>{if(expanded)setPreviewHidden(false);setPreviewExpanded(expanded);}} playing={playing} ready={previewReady&&!previewError} onPlay={()=>void togglePlayback()}><div className="vp-film"><canvas ref={canvas} width="720" height="1280" aria-label="Personalized invitation video preview"/>{(!previewReady||!playing&&renderedFrame!==frame||previewError)&&<div className="vp-film-message"><Flower2 size={32}/><h2>{previewError?'Check your invitation':'Loading your invitation'}</h2><p>{previewError?customerMessage(previewError,'The preview could not load. Please tap Retry preview.'):'A moment of anticipation…'}</p>{previewError&&<button type="button" className="vp-primary" onClick={retryPreview}>{previewError.includes('Tap Load preview')?'Load preview':'Retry preview'}</button>}</div>}<span className="vp-preview-tag">LIVE PREVIEW</span></div><div className="vp-player"><button onClick={togglePlayback} disabled={!previewReady||!!previewError} aria-label={playing?'Pause preview':'Play full video'}>{playing?<Pause size={18}/>:<Play size={18}/>}</button><span>{scene?'Scene '+(master!.scenes.indexOf(scene)+1)+' · '+scene.name:'Your invitation'}<small>{(frame/fps).toFixed(1)} / {totalSeconds.toFixed(1)} seconds</small></span><label><input type="checkbox" checked={loop} onChange={e=>{setPlaying(false);setLoop(e.target.checked);}}/>Loop scene</label></div><input className="vp-scrub" aria-label="Video position" type="range" min="0" max={totalFrames-1} value={frame} onChange={e=>{setPlaying(false);setFrame(Number(e.target.value));}}/><div className="vp-scenes" aria-label="Jump to a scene">{master?.scenes.map((s,i)=><button key={s.id} aria-label={s.name} aria-pressed={scene?.id===s.id} onClick={()=>selectScene(s.id)}>{i+1}</button>)}</div></FloatingPreview><section className="vp-form" inert={previewExpanded||!draft.ready||invitationId!==draft.id} onFocusCapture={e=>focusField(e.target)} onChangeCapture={()=>setTouched(true)}><header className="vp-step-header">{assistedOrder()&&<div className="vp-assist-banner">Editing for customer · Order {assistedOrder()?.slice(0,8)}</div>}<nav ref={stepNav} aria-label="Personalization steps">{VIDEO_FORM.steps.map((s,i)=><button key={s.id} className={i===step?'active':''} aria-current={i===step?'step':undefined} onClick={()=>move(i)}><span>{i+1}</span>{s.title}</button>)}</nav><div className="vp-step-title"><div><p className="vp-eyebrow">{sceneNumber?'SCENE '+sceneNumber+' OF '+sceneSteps.length:'STEP '+(step+1)+' OF '+VIDEO_FORM.steps.length}</p><h2 ref={heading} tabIndex={-1}>{current.title}</h2>{config?.templateCode&&<p className="di-template-code">{config.templateCode} · {definition.name}</p>}</div>{(previewHidden||inlineScene&&view.mobile&&!previewExpanded)&&<button type="button" className="vp-show-preview" onClick={()=>{setPreviewHidden(false);if(inlineScene&&view.mobile)setPreviewExpanded(true);}}><Eye size={16}/>Show preview</button>}</div></header><div className="vp-form-body">{draft.error&&<p role="alert" className="vp-error">{customerMessage(draft.error,'Your changes are saved on this device. Please retry saving to your account.')} <button onClick={()=>void draft.reload()}>Reload saved version</button></p>}{error&&<p role="alert" className="vp-error">{customerMessage(error)}</p>}{notice&&<p role="status">{customerMessage(notice)}</p>}{config&&!config.ready&&<p className="vp-notice">This invitation is still being prepared. Downloads will be available soon.</p>}
 
  {questions.length>0&&<DynamicFields clearable errors={fieldErrors} fields={questions} value={content} onChange={v=>{setTouched(true);setContent(v as VideoPersonalization);}} prefix="video"/>}
  {isScene&&!questions.length&&!current.shared?.length&&!['music','review','characters'].includes(current.id)&&<div className="vp-shared-detail"><p>Preview this scene, then continue.</p>{photoSlots.some(slot=>slot.scene===current.scene)&&<button type="button" onClick={()=>{openPhotos();}}>Open scene images</button>}</div>}
@@ -309,12 +404,13 @@ function VideoEditor(){
    roles={sceneRoles(definition,sceneCard)} portraits={portraits} onEditReferences={editReferences}
    reference={uploadReference(definition,sceneCard.slot,master)} prompt={sceneUploadPrompt(definition,sceneCard,!!uploadReference(definition,sceneCard.slot,master),content)}
    selected={content.photos[sceneCard.slot as keyof typeof content.photos]} selectedURL={photoURLs[sceneCard.slot]?.url} subject={sceneSubject(definition,sceneCard,content)} checkedId={sceneChecks[sceneCard.slot]}
-   pending={pending[sceneCard.slot]} busy={busy} onUpload={file=>{setSceneUploadIssue(null);return addFile(file,sceneCard.slot);}} onRetryUpload={()=>retryUpload(sceneCard.slot)}
+   pending={pending[sceneCard.slot]} busy={busy} uploading={uploadingSlot===sceneCard.slot}
+   cutoutError={cutoutIssues[pending[sceneCard.slot]?.id]} onRetryCutout={()=>retryCutout(pending[sceneCard.slot].id)} onUpload={file=>{setSceneUploadIssue(null);return addFile(file,sceneCard.slot);}} onRetryUpload={()=>retryUpload(sceneCard.slot)}
    uploadError={sceneUploadIssue?.slot===sceneCard.slot?sceneUploadIssue.message:undefined} onClearError={()=>setSceneUploadIssue(null)}
    savedPhotoError={!!photoError} onReloadPhoto={()=>setPhotoLoadAttempt(n=>n+1)}
    onPick={personal=>{setTouched(true);setSceneChecks(prev=>({...prev,[sceneCard.slot]:personal?'choosing-upload':'choosing-studio'}));}} onBack={()=>setSceneIndex(Math.max(0,sceneIndex-1))} onNext={confirmScene}/>}</SceneReferences>)}
  </section>}
  {current.id==='music'&&<MusicLibraryPicker id="video-music-library" label="Background music" value={content.music.mode==='library'?libraryMusicUrl(content.music.id):content.music.mode==='upload'?'uploaded':''} onChange={value=>{setTouched(true);setContent(c=>({...c,music:value?{mode:'library',id:new URL(value,location.origin).searchParams.get('id')!}:{mode:'none'}}));}} disabled={busy} onBusyChange={setBusy} hint="Choose a soundtrack for both your preview and downloaded video." customUpload={<><label className="vp-choice">Your own song<input type="file" accept="audio/mpeg,audio/mp4,audio/wav,audio/aac,audio/ogg" disabled={busy||!config?.ready} onChange={e=>{const file=e.target.files?.[0];if(file)void addFile(file);e.target.value='';}}/></label>{pending.__music&&<button disabled={busy} onClick={()=>retryUpload('__music')}>Retry song upload</button>}{content.music.mode==='upload'&&<p><Check size={16}/> Your song is selected.</p>}</>}/>}
- {current.id==='review'&&<>{job?.status==='ready'&&!staleJob&&<div ref={downloadPanel}><VideoDelivery key={job.id} jobId={job.id}/></div>}<details className="vp-review-details"><summary><strong>{invitationNames(content)||'Invitation details'}</strong><small>{content.weddingDate||content.partyDate||content.eventDate}</small></summary><div className="vp-review-sections">{VIDEO_FORM.steps.filter(s=>s.questions.length).map(s=><details className="vp-summary" key={s.id}><summary>{s.title}<span>{s.id==='names'?invitationNames(content):s.id==='events'?content.weddingDate:''}</span></summary><dl>{s.questions.map(q=><div key={q.path}><dt>{q.label}</dt><dd>{String(content[q.path]||'—')}</dd></div>)}</dl><button onClick={()=>move(VIDEO_FORM.steps.indexOf(s))}>Edit {s.title.toLowerCase()}</button></details>)}</div></details><p className="vp-review-music">Music: {content.music.mode==='library'?config?.musicTracks.find(t=>t.id===canonicalMusicId(content.music.id))?.title||definition?.musicLabel||'Your chosen music':content.music.mode==='upload'?'Your song':'Silent'}. {VIDEO_FORM.steps.some(s=>s.id==='music')&&<button onClick={()=>move(VIDEO_FORM.steps.findIndex(s=>s.id==='music'))}>Edit music</button>}</p>{photoSlots.length>0&&<button type="button" onClick={openPhotos}>{personalPhotosEnabled?'Review scene images':'Change scene images'}</button>}{personalReady&&checkout}{personalReady&&<><label className="vp-choice"><input id="video-confirm" type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)}/>I’ve checked the names, dates and spellings.</label></>}{job?.status==='ready'&&staleJob&&<details><summary>Download previous MP4</summary><VideoDelivery key={job.id} jobId={job.id}/></details>}</>}
+ {current.id==='review'&&<>{job?.status==='ready'&&!staleJob&&<div ref={downloadPanel}><VideoDelivery key={job.id} jobId={job.id}/></div>}<details className="vp-review-details"><summary><strong>{invitationNames(content)||'Invitation details'}</strong><small>{content.weddingDate||content.partyDate||content.eventDate}</small></summary><div className="vp-review-sections">{VIDEO_FORM.steps.filter(s=>s.questions.length).map(s=><details className="vp-summary" key={s.id}><summary>{s.title}<span>{s.id==='names'?invitationNames(content):s.id==='events'?content.weddingDate:''}</span></summary><dl>{s.questions.map(q=><div key={q.path}><dt>{q.label}</dt><dd>{String(content[q.path]||'—')}</dd></div>)}</dl><button onClick={()=>move(VIDEO_FORM.steps.indexOf(s))}>Edit {s.title.toLowerCase()}</button></details>)}</div></details><p className="vp-review-music">Music: {content.music.mode==='library'?config?.musicTracks.find(t=>t.id===canonicalMusicId(content.music.id))?.title||definition?.musicLabel||'Your chosen music':content.music.mode==='upload'?'Your song':'Silent'}. {VIDEO_FORM.steps.some(s=>s.id==='music')&&<button onClick={()=>move(VIDEO_FORM.steps.findIndex(s=>s.id==='music'))}>Edit music</button>}</p>{personalPhotosEnabled&&<SceneReview scenes={photoSlots} images={photoURLs} pending={pending} checks={sceneChecks} issues={cutoutIssues} onRetry={retryCutout} onEdit={editScene}/>} {personalReady&&checkout}{personalReady&&<><label className="vp-choice"><input id="video-confirm" type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)}/>I’ve checked the names, dates and spellings.</label></>}{job?.status==='ready'&&staleJob&&<details><summary>Download previous MP4</summary><VideoDelivery key={job.id} jobId={job.id}/></details>}</>}
  </div><BusyNotice message={previewExpanded?'':progressMessage} percent={(current.id==='review'&&job&&['queued','running'].includes(job.status)?job.progress:null)} secondsRemaining={renderRemaining}/><ActionBar view={view} action={action} back={back.requestBack} working={!!progressMessage||inlineScene} hidden={previewExpanded||signin} onHeight={setFooterHeight}/></section></div>{back.dialog}{signin&&<AuthModal onClose={()=>setSignin(false)} onBeforeRedirect={saveDraft} returnTo={'/video-personalise?template='+encodeURIComponent(templateId)+'&draft='+invitationId}/>}</main>;
 }

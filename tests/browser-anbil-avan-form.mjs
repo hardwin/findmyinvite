@@ -8,6 +8,7 @@ import {randomUUID} from 'node:crypto';
 import {build} from 'esbuild';
 import {chromium,webkit} from 'playwright-core';
 import sharp from 'sharp';
+import {photoCutout} from '../server/video-photo-cutout.mjs';
 import {videoConfig} from '../server/video-personalise.mjs';
 import {ANBIL_AVAN_DEFINITION as def} from '../shared/anbil-avan-video.mjs';
 import {uploadReference,sceneRoles} from '../shared/scene-uploads.mjs';
@@ -16,7 +17,10 @@ config.ready=true;config.localUploads=true;config.templateCode='FMI#0111';
 const bundle=await build({stdin:{loader:'tsx',resolveDir:process.cwd(),contents:`import './src/style.css';import './src/iteration2.css';import './src/discovery.css';import './src/glass-theme.css';import './src/storefront-density.css';import React from 'react';import{createRoot}from'react-dom/client';import Editor from './src/video/VideoPersonalise';createRoot(document.getElementById('app')).render(<Editor/>);`},bundle:true,write:false,platform:'browser',format:'iife',jsx:'automatic',loader:{'.css':'css'},define:{'process.env.NODE_ENV':'"production"'},external:['/assets/*'],outfile:'fixture.js',logLevel:'silent'});
 const resultPng=await sharp('public'+uploadReference(def,'openingCouple')).resize(240,320,{fit:'inside'}).modulate({saturation:.8}).png().toBuffer();
 const png=await sharp(resultPng).flatten({background:'#f4dfcd'}).png().toBuffer();
-const confirmation='I confirm that the image is correct for this scene.';
+const benchmark=process.env.FMI_SCENE_BENCHMARK;
+const legacy=benchmark?.startsWith('baseline');
+const benchmarkAlpha=benchmark?.endsWith('-alpha');
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 // Use the editor's real iframe compositor. The delayed film makes the gap
 // between mounting the iframe and drawing its first frame observable.
 const filmFixture=`<!doctype html><script>
@@ -31,15 +35,25 @@ const filmFixture=`<!doctype html><script>
 const browser=process.env.FMI_BROWSER==='webkit'?await webkit.launch():await chromium.launch({executablePath:process.env.VIDEO_CHROMIUM_PATH});
 const fixtureDir=await mkdtemp(join(tmpdir(),'fmi-scene-')),uploadFile=join(fixtureDir,'scene.png');
 await writeFile(uploadFile,png);
-try{for(const width of [390,768]){
+try{for(const width of (benchmark?[390]:[390,768])){
  const assisted=width===768;
  const refBytes=new Map(),refIDs=new Set();
  const bride=await sharp({create:{width:80,height:90,channels:3,background:'#ff0000'}}).png().toBuffer();
  const groom=await sharp({create:{width:80,height:90,channels:3,background:'#0000ff'}}).png().toBuffer();
- const cutouts=new Map();
- let holdFirst=width===390,finishUpload;
+ const cutouts=new Map(),sceneBytes=new Map(),sceneIds=new Map();
+ let providerCalls=0;
+ async function timeCutout(id,key){
+  if(!benchmarkAlpha){cutouts.set(id,Date.now()+12000);return;}
+  const source=sceneBytes.get(key);
+  let media={id,key:'source',owner:'fixture',status:'ready',kind:'image',contentType:source.type,sceneUpload:{slot:sceneIds.get(id),templateId:def.id,masterVersion:1}};
+  const store={read:async()=>({value:media,etag:media}),save:async(k,v)=>{media=v;},bytes:async()=>source.bytes,putBytes:async()=>{}};
+  cutouts.set(id,'preparing');
+  const result=await photoCutout(store,media,{start:true,provider:{sceneBackgroundMask:async()=>{providerCalls++;return {id:'fake'};}}});
+  cutouts.set(id,result.ready?'ready':Date.now()+12000);
+ }
+ let holdFirst=!benchmark&&width===390,finishUpload;
  const uploadGate=new Promise(resolve=>{finishUpload=resolve;});
- let lostSave=false,reloading=false;
+ let lostSave=false,failedUpload=false,reloading=false;
  const viewportOptions={viewport:{width,height:844},hasTouch:true};
  let context=await browser.newContext(viewportOptions),page=await context.newPage();
  const owner=randomUUID(),invitation=randomUUID(),errors=[],calls=[];
@@ -48,6 +62,7 @@ try{for(const width of [390,768]){
  async function connectPage(){
  // WebKit's route interception omits Blob request bodies. Capture the same
  // bytes sent by the editor so our private-media fixture serves the actual photo.
+ if(benchmarkAlpha)await page.exposeFunction('fixtureScene', (key,type,encoded)=>sceneBytes.set(key,{type,bytes:Buffer.from(encoded,'base64')})&&true);
  await page.exposeFunction('fixtureReference', (id,type,bytes)=>{
   if(refIDs.has(id))refBytes.set(id,{type,bytes:Buffer.from(bytes)});
  });
@@ -61,7 +76,12 @@ try{for(const width of [390,768]){
   window.previewFailures=[];
   const send=window.fetch.bind(window);
   window.fetch=async(url,init)=>{
-   if(typeof url==='string'&&url.includes('action=local-upload')&&init?.body instanceof Blob){
+   if(window.fixtureScene&&typeof url==='string'&&/action=(local-upload|scene-upload)/.test(url)&&init?.body instanceof Blob){
+    const query=new URL(url,location.origin).searchParams;
+    const data=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.readAsDataURL(init.body);});
+    await window.fixtureScene(query.get('slot')||query.get('id'),init.body.type,data);
+   }
+   if(!window.fixtureScene&&typeof url==='string'&&url.includes('action=local-upload')&&init?.body instanceof Blob){
     const id=new URL(url,location.origin).searchParams.get('id');
     await window.fixtureReference(id,init.body.type,Array.from(new Uint8Array(await init.body.arrayBuffer())));
    }
@@ -88,28 +108,39 @@ try{for(const width of [390,768]){
  });
  await page.addInitScript(({owner,assisted})=>{if(assisted)sessionStorage.setItem('fmi-owner-csrf','fixture-csrf');else sessionStorage.setItem('findmyinvite-auth-session-v1',JSON.stringify({access_token:'fixture',expires_at:Date.now()+3600000,user:{id:owner}}));HTMLMediaElement.prototype.play=async function(){this.dispatchEvent(new Event('playing'));};window.Razorpay=class{constructor(o){this.options=o;}open(){void this.options.handler({razorpay_order_id:'order_fixture',razorpay_payment_id:'pay_fixture',razorpay_signature:'fixture'});}};},{owner,assisted});
  await page.route('https://**/*',async route=>{const req=route.request(),u=new URL(req.url()),action=u.searchParams.get('action'),body=req.method()==='POST'&&req.headers()['content-type']?.includes('json')?req.postDataJSON():{};const reply=json=>route.fulfill({json});
+  if(benchmark&&u.pathname.startsWith('/api/'))await delay(100);
   if(u.pathname===config.master.sceneFrame)return route.fulfill({contentType:'text/html',body:filmFixture});
   if(req.resourceType()==='document')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="en" class="di-site"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="stylesheet" href="/fixture.css"><body class="di-site"><div id="app"></div><script src="/fixture.js"></script></body></html>'});
   if(/^\/assets\/fonts\/[a-z0-9_/.-]+\.woff2$/i.test(u.pathname))return route.fulfill({contentType:'font/woff2',body:await readFile('public'+u.pathname)});
   if(u.pathname.startsWith('/assets/video-scenes/anbil-avan-v1/assets/')&&u.pathname.endsWith('.webp'))return route.fulfill({contentType:'image/webp',body:await readFile('public'+u.pathname)});
-  if(u.pathname==='/fixture.js'||u.pathname==='/fixture.css')return route.fulfill({contentType:u.pathname.endsWith('js')?'application/javascript':'text/css',body:bundle.outputFiles.find(f=>f.path.endsWith(u.pathname.slice(1))).text});
+  if(u.pathname==='/fixture.js'||u.pathname==='/fixture.css')return route.fulfill({contentType:u.pathname.endsWith('js')?'application/javascript':'text/css',body:legacy?await readFile('work/scene-baseline.'+(u.pathname.endsWith('js')?'js':'css')):bundle.outputFiles.find(f=>f.path.endsWith(u.pathname.slice(1))).text});
   if(assisted&&['/api/drafts','/api/video-personalise','/api/video-characters'].includes(u.pathname)){
    assert.equal(req.headers()['x-fmi-assist'],invitation);
    if(req.method()==='POST')assert.equal(req.headers()['x-owner-csrf'],'fixture-csrf');
   }
-  if(u.pathname==='/api/drafts'){if(action==='save'){assert.equal(body.revision,record.revision);record={...record,...body,owner,revision:record.revision+1,updatedAt:new Date().toISOString()};if(width===390&&!lostSave){lostSave=true;return route.abort('timedout');}}return reply({draft:record});}
+  if(u.pathname==='/api/drafts'){if(action==='save'){assert.equal(body.revision,record.revision);record={...record,...body,owner,revision:record.revision+1,updatedAt:new Date().toISOString()};if(!benchmark&&width===390&&!lostSave){lostSave=true;return route.abort('timedout');}}return reply({draft:record});}
   if(u.pathname==='/api/video-characters'){calls.push('generation');throw Error('Unexpected character generation route');}
   if(u.pathname==='/api/video-personalise'){
+   if(action==='scene-upload'){
+    assert.equal(u.searchParams.get('invitationId'),invitation);assert.ok(def.photoSlots.some(s=>s.slot===u.searchParams.get('slot')));
+    const id=randomUUID();calls.push('upload');if(holdFirst&&calls.filter(c=>c==='upload').length===1)await uploadGate;
+    if(!benchmark&&!assisted&&u.searchParams.get('slot')===def.photoSlots[4].slot&&!failedUpload){failedUpload=true;return route.fulfill({status:503,json:{error:'Upload interrupted'}});}
+    sceneIds.set(id,u.searchParams.get('slot'));
+    if(benchmark)void timeCutout(id,u.searchParams.get('slot'));else cutouts.set(id,holdFirst?'running':'ready');return reply({id});
+   }
    if(action==='cutout'){
     const id=u.searchParams.get('id');
-    if(req.method()==='POST'){calls.push('cutout');cutouts.set(id,holdFirst?'running':'ready');}
-    if(cutouts.get(id)==='running')return reply({ready:false,started:true,failed:!holdFirst});
-    return reply(cutouts.has(id)?{ready:true}:{ready:false,started:false});
+    if(req.method()==='POST'){calls.push('cutout');if(benchmark)await timeCutout(id,id);else cutouts.set(id,'ready');}
+    const state=cutouts.get(id);
+    if(typeof state==='number')return reply({ready:Date.now()>=state,started:true});
+    if(state==='preparing')return reply({ready:false,started:true});
+    if(state==='running')return reply({ready:false,started:true,failed:!holdFirst});
+    return reply(state?{ready:true}:{ready:false,started:false});
    }
    if(action==='media'){const ref=refBytes.get(u.searchParams.get('id'));if(ref)calls.push('read-reference');return route.fulfill({contentType:ref?.type||'image/png',body:ref?.bytes||ref||(u.searchParams.has('cutout')?resultPng:png)});}
    if(action==='render'){calls.push(action);return reply({id:'a'.repeat(64),status:'ready',download:'/api/video-personalise?action=download&id='+('a'.repeat(64)),expiresAt:new Date(Date.now()+86400000).toISOString()});}
    if(action==='delivery-link')return reply({path:'/download/video#fixture'});
-   if(action==='reserve'){const id=randomUUID();if(body.sceneSlot)assert.ok(def.photoSlots.some(s=>s.slot===body.sceneSlot));else{assert.equal(body.kind,'image');assert.equal(body.invitationId,invitation);refIDs.add(id);}return reply({id,pathname:'fixture.png'});}
+   if(action==='reserve'){const id=randomUUID();if(body.sceneSlot){assert.ok(def.photoSlots.some(s=>s.slot===body.sceneSlot));sceneIds.set(id,body.sceneSlot);}else{assert.equal(body.kind,'image');assert.equal(body.invitationId,invitation);refIDs.add(id);}return reply({id,pathname:'fixture.png'});}
    if(action==='local-upload'){const id=u.searchParams.get('id');if(refIDs.has(id))assert.ok(refBytes.get(id)?.bytes.length);else{calls.push('upload');if(holdFirst)await uploadGate;}return reply({ready:true});}
    if(action?.startsWith('payment-')){calls.push(action);if(action==='payment-verify')paid=true;return reply({invitationId:invitation,amount:35282,currency:'INR',quote:{basePaise:29900,taxBps:1800,taxPaise:5382,totalPaise:35282},status:paid?'captured':'pending',unlocked:paid,keyId:'fixture',orderId:'order_fixture'});}
    return reply(config);
@@ -120,7 +151,30 @@ try{for(const width of [390,768]){
  await connectPage();
  await page.goto('https://shop.test/video-personalise?template='+def.id+'&draft='+invitation+(assisted?'&assist=1':''));
  await page.getByRole('article',{name:'Opening couple',exact:true}).waitFor();
- await page.waitForFunction(()=>document.querySelector('iframe[title="Personalised invitation"]')?.contentDocument?.body?.dataset.photoCount==='0');
+ if(width===768)await page.waitForFunction(()=>document.querySelector('iframe[title="Personalised invitation"]')?.contentDocument?.body?.dataset.photoCount==='0');
+ if(benchmark){
+  const waits=[];
+  for(const [i,scene] of def.photoSlots.entries()){
+   const card=page.getByRole('article',{name:scene.label,exact:true});await card.waitFor();
+   await card.getByRole('button',{name:'My photo',exact:true}).click();
+   if(i)await delay(12000); // Time in ChatGPT before returning with the next image.
+   const artwork=sharp('public'+uploadReference(def,scene.slot));
+   const bytes=await (benchmarkAlpha?artwork:artwork.flatten({background:'#faf9f7'}).resize(720,900,{fit:'inside'})).png().toBuffer();
+   const input=card.locator('input[type=file]');
+   const began=performance.now();await input.setInputFiles({name:scene.slot+'.png',mimeType:'image/png',buffer:bytes});
+   if(legacy){
+    await card.getByRole('checkbox',{name:/I confirm/}).check({timeout:45000});
+    await card.getByRole('button',{name:'Click to Proceed'}).click();
+   }
+   if(i<def.photoSlots.length-1){
+    const next=page.getByRole('article',{name:def.photoSlots[i+1].label,exact:true});
+    await next.waitFor();await next.getByRole('button',{name:'My photo',exact:true}).click({trial:true});
+   }else await page.locator('#video-confirm').waitFor({timeout:45000});
+   waits.push(Math.round(performance.now()-began));
+  }
+  console.log(JSON.stringify({benchmark,waitsMs:waits,totalMs:waits.reduce((a,b)=>a+b,0),...(benchmarkAlpha?{providerCalls}:{})}));
+  await context.close();continue;
+ }
  for(const role of (assisted?['groom']:['bride','groom'])){
   const [picker]=await Promise.all([page.waitForEvent('filechooser'),page.getByLabel('Add '+role+' photo',{exact:true}).tap()]);
   const path=join(fixtureDir,role+'.png');await writeFile(path,role==='bride'?bride:groom);
@@ -137,7 +191,7 @@ try{for(const width of [390,768]){
  for(const [index,scene] of def.photoSlots.entries()){
   if(index===1||index===3){
    const resume=page.url(),stored=structuredClone(record.payload);
-   assert.equal(stored.sceneUploadSlot,scene.slot);assert.ok(stored.content.photos.openingCouple.id);
+   assert.equal(stored.sceneUploadSlot,scene.slot);assert.ok(stored.content.photos.openingCouple?.id||stored.pending.openingCouple?.id);
    await context.close();context=await browser.newContext(viewportOptions);page=await context.newPage();await connectPage();
    await page.goto(resume);nav=page.getByRole('navigation',{name:'Personalization steps'});
    assert.deepEqual(record.payload.content.photos,stored.content.photos);
@@ -146,7 +200,7 @@ try{for(const width of [390,768]){
   await card.waitFor();assert.equal(await page.locator('.vp-scene-upload').count(),1);
   if(index===2&&width===390){
    assert.equal(await card.getByRole('button',{name:'Our drawing'}).getAttribute('aria-pressed'),'true');
-   await card.getByRole('button',{name:'Next',exact:true}).click();continue;
+   await card.getByRole('button',{name:'Next',exact:true}).click();await page.getByRole('article',{name:def.photoSlots[index+1].label,exact:true}).waitFor();continue;
   }
   if(index!==0)await card.getByRole('button',{name:'My photo',exact:true}).click();
   const tiles=await card.locator('.vp-image-choices button').evaluateAll(nodes=>nodes.map(x=>x.getBoundingClientRect().toJSON()));
@@ -195,69 +249,38 @@ try{for(const width of [390,768]){
    const [picker]=await Promise.all([page.waitForEvent('filechooser'),card.getByLabel('Add picture from ChatGPT',{exact:true}).tap()]);
    await picker.setFiles(uploadFile);
   }
-  const review=card.getByRole('region',{name:'Image review for '+scene.label});
-  const agreement=review.getByRole('checkbox',{name:confirmation,exact:true});
-  const confirm=review.getByRole('button',{name:'Click to Proceed',exact:true});
-  if(holdFirst){
-   await review.getByRole('progressbar',{name:'Uploading your picture…'}).waitFor();
-   assert.equal(await card.getByRole('button',{name:'Create image',exact:true}).isVisible(),false);
+  if(index===4&&!assisted){await card.getByRole('button',{name:'Retry upload'}).click();}
+  if(index===0&&holdFirst){
+   await card.getByRole('progressbar',{name:'Uploading your picture…'}).waitFor();
+   assert.equal(await page.getByRole('article',{name:def.photoSlots[1].label,exact:true}).isVisible(),false);
    finishUpload();
-   const removing=review.getByRole('progressbar',{name:'Removing the background…'});
-   await removing.waitFor().catch(async cause=>{throw new Error('Removal did not start. '+await card.innerText()+'; requests '+calls.join(', '),{cause});});assert.equal(await confirm.count(),0);
-   assert.ok(record.payload.pending[scene.slot].id);
-   reloading=true;try{await page.reload();}finally{reloading=false;}await removing.waitFor();
-   if(process.env.FMI_MOBILE_SCREENSHOT)await page.screenshot({path:process.env.FMI_MOBILE_SCREENSHOT.replace(/\.png$/,'-progress.png')});
-   holdFirst=false;
-   const retry=review.getByRole('button',{name:'Retry',exact:true});await retry.waitFor();
-   const alertBox=await review.getByRole('alert').boundingBox(),retryBox=await retry.boundingBox();
-   assert.ok(retryBox.y>=alertBox.y+alertBox.height,'Retry should occupy its own action row');
-   await page.setViewportSize({width:320,height:568});
-   await retry.click();
-   assert.equal(calls.filter(c=>c==='upload').length,1);
-  }
-  await confirm.waitFor();
-  assert.equal(await agreement.isChecked(),false);assert.equal(await confirm.isEnabled(),false);
-  assert.equal(await card.getByRole('button',{name:'Create image',exact:true}).isVisible(),false);
-  if(index===0&&width===390){
-   for(const viewport of [{width:320,height:568},{width,height:844}]){
-    await page.setViewportSize(viewport);
-    await page.waitForFunction(()=>document.querySelector('.vp-editor-shell').offsetWidth===innerWidth);
-    const panel=await review.boundingBox(),body=await page.locator('.vp-form-body').boundingBox();
-    const imgs=await review.getByRole('img').evaluateAll(nodes=>nodes.map(el=>({width:el.naturalWidth,top:el.getBoundingClientRect().top})));
-    assert.equal(imgs.length,2);assert.ok(imgs.every(img=>img.width>0));assert.equal(imgs[0].top,imgs[1].top);
-    assert.ok(panel.y>=body.y-1&&panel.y+panel.height<=body.y+body.height+1,'Both images and confirmation fit together: '+JSON.stringify({viewport,panel,body}));
-   }
-   if(process.env.FMI_MOBILE_SCREENSHOT)await page.screenshot({path:process.env.FMI_MOBILE_SCREENSHOT.replace(/\.png$/,'-review.png')});
-   await card.getByText('Upload instructions',{exact:true}).click();
-   await card.getByRole('button',{name:'Create image',exact:true}).waitFor();
-   await card.getByText('Upload instructions',{exact:true}).click();
-  }
-  if(index===0&&assisted){
-   await agreement.check();assert.equal(await confirm.isEnabled(),true);
-   const originalId=record.payload.pending[scene.slot].id;
-   const [picker]=await Promise.all([page.waitForEvent('filechooser'),card.getByLabel('Replace picture',{exact:true}).tap()]);
-   await Promise.all([page.waitForResponse(r=>r.url().includes('action=media')&&r.url().includes('cutout=1')&&!r.url().includes(originalId)),picker.setFiles(uploadFile)]);
-   await confirm.waitFor();
-   assert.notEqual(record.payload.pending[scene.slot].id,originalId);
-   assert.equal(await agreement.isChecked(),false);assert.equal(await confirm.isEnabled(),false);
-  }
-  await agreement.check();assert.equal(await confirm.isEnabled(),true);
-  if(index===0){await agreement.uncheck();assert.equal(await confirm.isEnabled(),false);await agreement.check();}
-  await confirm.click();
-  if(index===0){
    await page.getByRole('article',{name:def.photoSlots[1].label,exact:true}).waitFor();
-   await page.waitForFunction(()=>document.querySelector('iframe[title="Personalised invitation"]')?.contentDocument?.body?.dataset.photoCount==='1');
-   assert.deepEqual(await page.evaluate(()=>window.previewFailures),[]);
+   await page.waitForFunction(()=>document.querySelector('.vp-scene-save')?.textContent.includes('Saved to your account'));
+   assert.ok(record.payload.pending.openingCouple.id);
+   holdFirst=false;
   }
+  if(index+1<def.photoSlots.length)await page.getByRole('article',{name:def.photoSlots[index+1].label,exact:true}).waitFor();
+  assert.equal(await page.getByRole('checkbox',{name:/I confirm that the image/}).count(),0);
   assert.equal(calls.includes('payment-order')||calls.includes('render'),false);
  }
- await page.locator('#video-confirm').waitFor();assert.equal(record.payload.formStepId,'review');assert.equal(Object.keys(record.payload.content.photos).length,assisted?9:8);assert.equal(Object.keys(record.payload.sceneChecks).length,9);
- assert.equal(calls.filter(c=>c==='cutout').length,assisted?10:9);assert.equal(calls.includes('generation'),false);
+ if(!assisted){
+  const row=page.getByRole('region',{name:'Scene images'}).locator('.vp-final-scene').filter({hasText:'Opening couple'});
+  const retry=row.getByRole('button',{name:'Retry',exact:true});await retry.waitFor();
+  assert.equal(await page.locator('#video-confirm').count(),0);
+  const uploadCount=calls.filter(c=>c==='upload').length;await retry.click();
+  await page.locator('#video-confirm').waitFor();assert.equal(calls.filter(c=>c==='upload').length,uploadCount);
+ }
+ await page.locator('#video-confirm').waitFor();
+ await page.waitForFunction(()=>document.querySelector('.vp-form').textContent.includes('Picture ready'));
+ await page.waitForFunction(()=>!document.querySelector('.vp-final-scenes')?.textContent.includes('Loading picture…'));
+ await page.waitForTimeout(1200);
+ assert.equal(record.payload.formStepId,'review');assert.equal(Object.keys(record.payload.content.photos).length,assisted?9:8);assert.equal(Object.keys(record.payload.sceneChecks).length,9);
+ assert.equal(calls.filter(c=>c==='cutout').length,assisted?0:1);assert.equal(calls.includes('generation'),false);
  await page.locator('#video-confirm').check();
  if(!assisted){await page.getByRole('button',{name:/^Pay ₹/}).click();}
  await page.getByRole('button',{name:'Create my video',exact:true}).waitFor();assert.equal(calls.includes('render'),false);
  assert.equal(calls.filter(c=>c==='payment-order').length,assisted?0:1);
  await page.getByRole('button',{name:'Create my video',exact:true}).click();
  await page.getByRole('button',{name:'Download HD MP4',exact:true}).first().waitFor();
- assert.deepEqual(errors,[]);console.log(width+'px scene uploads, saved selections, approval and checkout passed');await context.close();
+ assert.deepEqual(errors,[]);console.log(width+'px scene uploads, automatic advance, recovery, review and checkout passed');await context.close();
 }}finally{await browser.close();await unlink(uploadFile);await rmdir(fixtureDir);}

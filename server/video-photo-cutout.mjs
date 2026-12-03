@@ -8,24 +8,27 @@ import {HttpError} from './core.mjs';
 import {hash} from './video-personalise-store.mjs';
 import {replicateProvider} from './video-character-provider.mjs';
 
-export async function photoCutout(store,media,{start=false,provider=replicateProvider(),onStart=async()=>{},createPrediction}={}){
+export async function photoCutout(store,media,{start=false,retryFailed=true,sourceBytes,provider=replicateProvider(),onStart=async()=>{},createPrediction}={}){
  const recordKey='media/'+media.id+'.json',row=await store.read(recordKey),m=row?.value;
  if(!m||m.owner!==media.owner||m.kind!=='image'||m.status!=='ready')throw new HttpError(400,'Choose a saved photo.');
  if(m.cutoutKey)return {ready:true};
  let job=m.cutoutRequest;
  if(!job||job.status==='failed'){
-  if(!start)return {ready:false,started:!!job,failed:job?.status==='failed'};
-  const original=m.sceneUpload?await store.bytes(m.key):null;
-  if(original&&await transparentSubject(original))return saveCutout(store,recordKey,m,await sharp(original).rotate().png().toBuffer(),job?.attempt);
+  if(!start||job?.status==='failed'&&!retryFailed)return {ready:false,started:!!job,failed:job?.status==='failed'};
   job={attempt:randomUUID(),status:'submitting',since:Date.now()};
   try{await store.save(recordKey,{...m,cutoutRequest:job},{etag:row.etag});}catch{return {ready:false};}
+  let submitting=false;
   try{
+   const original=m.sceneUpload?(sourceBytes??await store.bytes(m.key)):null;
+   if(original&&await transparentSubject(original))return await saveCutout(store,recordKey,m,await sharp(original).rotate().png().toBuffer(),job.attempt);
    await onStart();
    const image='data:'+m.contentType+';base64,'+(original||await store.bytes(m.key)).toString('base64');
-   const hook=callback(m.id,job.attempt),prediction=createPrediction?await createPrediction(image,hook):m.sceneUpload?await provider.sceneBackgroundMask(image,hook):await provider.removeBackground(image,hook);
+   const hook=callback(m.id,job.attempt);
+   submitting=true;
+   const prediction=createPrediction?await createPrediction(image,hook):m.sceneUpload?await provider.sceneBackgroundMask(image,hook):await provider.removeBackground(image,hook);
    await setPrediction(store,recordKey,job.attempt,prediction.id);
   }catch(error){
-   if(error.status===429||error.providerStatus&&error.providerStatus<500){
+   if(!submitting||error.status===429||error.status===422||error.code==='CHARACTER_QUALITY'||error.providerStatus&&error.providerStatus<500){
     const current=await store.read(recordKey);
     if(current?.value.cutoutRequest?.attempt===job.attempt)await store.save(recordKey,{...current.value,cutoutRequest:{...job,status:'failed'}},{etag:current.etag});
     throw error;
@@ -73,16 +76,27 @@ async function saveCutout(store,recordKey,m,png,attempt){
  if(meta.format!=='png'||!meta.hasAlpha)throw new HttpError(422,'The photo needs a transparent background. Choose another photo.');
  const alpha=await image.clone().ensureAlpha().extractChannel(3).resize(96,96,{fit:'fill'}).raw().toBuffer();
  if(!alpha.some(value=>value>64)||!alpha.some(value=>value<64))throw new HttpError(422,'Choose an image with a visible subject and a clear background.');
- const sha=hash(png),key=m.durable?'persistent/'+m.owner+'/'+m.invitationId+'/'+m.id+'/cutout.png':'cutouts/'+m.owner+'/'+m.id+'.png';
+ const sha=hash(png);
+ const key=m.durable?'persistent/'+m.owner+'/'+m.invitationId+'/'+m.id+'/cutout-'+sha+'.png':'cutouts/'+m.owner+'/'+m.id+'-'+sha+'.png';
  try{await store.putBytes(key,png,'image/png');}catch(error){if(hash(await store.bytes(key))!==sha)throw error;}
  const latest=await store.read(recordKey);
  if(latest.value.cutoutKey)return {ready:true};
  if(latest.value.cutoutRequest?.attempt!==attempt)return {ready:false};
- await store.save(recordKey,{...latest.value,cutoutKey:key,cutoutSha256:sha},{etag:latest.etag});return {ready:true};
+ try{await store.save(recordKey,{...latest.value,cutoutKey:key,cutoutSha256:sha},{etag:latest.etag});}
+ catch(error){if(!(await store.read(recordKey))?.value.cutoutKey)throw error;}
+ return {ready:true};
 }
 const callback=(id,attempt)=>'https://findmyinvite.com/api/video-characters?action=cutout-callback&id='+id+'&attempt='+attempt;
 export async function setPrediction(store,key,attempt,id){
  const row=await store.read(key),job=row?.value?.cutoutRequest;
  if(!job||job.attempt!==attempt||job.id||!id)return;
  await store.save(key,{...row.value,cutoutRequest:{...job,id,status:'processing'}},{etag:row.etag});
+}
+export async function finishSceneCallback(store,id,attempt,predictionId,provider){
+ const key='media/'+id+'.json';
+ await setPrediction(store,key,attempt,predictionId);
+ const m=(await store.read(key))?.value;
+ if(m?.sceneUpload&&!m.cutoutKey&&m.cutoutRequest?.attempt===attempt&&m.cutoutRequest.id===predictionId){
+  await photoCutout(store,m,{provider});
+ }
 }

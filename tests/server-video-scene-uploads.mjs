@@ -4,8 +4,8 @@ import sharp from 'sharp';
 import {randomUUID} from 'node:crypto';
 import {videoDefinition} from '../shared/video-personalization.mjs';
 import {sceneUploadPrompt,uploadedEveryScene} from '../shared/scene-uploads.mjs';
-import {photoCutout} from '../server/video-photo-cutout.mjs';
-import {validateSceneUpload} from '../server/video-scene-upload.mjs';
+import {finishSceneCallback,photoCutout} from '../server/video-photo-cutout.mjs';
+import {validateSceneUpload,saveSceneSource} from '../server/video-scene-upload.mjs';
 import {validatePreparedCharacters} from '../server/video-character-access.mjs';
 const definition=videoDefinition('film-anbil-avan-v1',1);
 
@@ -37,10 +37,31 @@ test('a scene keeps its uploaded pixels and incurs at most one background reques
   const provider={sceneBackgroundMask:async()=>{maskCalls++;return {id:'cut'};},get:async()=>({status:'succeeded',output:'mask'}),output:async()=>matte};
   assert.equal((await photoCutout(store,media,{provider})).started,false);
   await photoCutout(store,media,{start:true,provider});
-  assert.deepEqual(await photoCutout(store,media,{start:true,provider}),{ready:true});
+  if(!transparent){
+   await finishSceneCallback(store,media.id,'earlier-attempt','cut',provider);
+   assert.equal(record.cutoutKey,undefined);
+   await finishSceneCallback(store,media.id,record.cutoutRequest.attempt,'cut',provider);
+   assert.ok(blobs.has(record.cutoutKey),'signed completion persists the cutout with the editor closed');
+   await finishSceneCallback(store,media.id,record.cutoutRequest.attempt,'cut',provider);
+  }
   assert.deepEqual(await photoCutout(store,media,{start:true,provider}),{ready:true});assert.equal(maskCalls,transparent?0:1);
   const img=sharp(blobs.get(record.cutoutKey)),info=await img.metadata();assert.equal(info.width,1122);assert.equal(info.height,1402);
   const raw=await img.raw().toBuffer(),pos=raw.findIndex((v,i)=>i%4===3&&v===255)-3;
   assert.ok(pos>=0);assert.deepEqual(Array.from(raw.subarray(pos,pos+3)),transparent?[0,0,255]:[204,51,34]);
  }
+});
+
+test('a retried upload reuses its durable source and rejects a matching pending image in a different role',async()=>{
+ const bytes=await sharp({create:{width:50,height:70,channels:3,background:'red'}}).png().toBuffer();
+ const draft={id:randomUUID(),template_id:definition.id,payload:{pending:{}}},owner=randomUUID();
+ const records=new Map(),blobs=new Map();
+ const store={read:async key=>records.has(key)?{value:records.get(key)}:null,save:async(key,v)=>{assert.ok(!records.has(key));records.set(key,v);},putBytes:async(key,value)=>blobs.set(key,value)};
+ const save=slot=>saveSceneSource(store,draft,owner,1,slot,'image/png',bytes,id=>records.get('media/'+id+'.json'));
+ const first=await save('groomPortrait');
+ records.set('media/'+first.id+'.json',{...first,cutoutRequest:{status:'processing',id:'existing'}});
+ assert.equal((await save('groomPortrait')).cutoutRequest.id,'existing');
+ assert.equal(blobs.size,1);assert.equal(first.durable,true);
+ draft.payload.pending.groomPortrait={id:first.id};
+ await assert.rejects(save('umbrellaBride'),/Groom portrait/);
+ assert.equal(records.size,1);
 });

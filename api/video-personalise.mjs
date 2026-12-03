@@ -18,7 +18,8 @@ import {videoConfig,videoService,publicJob,loadVideoMaster,requireVideoRelease} 
 import {launchVideoRender,stopVideoSandbox} from '../server/video-personalise-cloud.mjs';
 import {SCENE_UPLOAD_WORKFLOW,uploadScenes,uploadedEveryScene} from '../shared/scene-uploads.mjs';
 import {photoCutout} from '../server/video-photo-cutout.mjs';
-import {validateSceneUpload} from '../server/video-scene-upload.mjs';
+import {validateSceneUpload,saveSceneSource} from '../server/video-scene-upload.mjs';
+import {SCENE_PNG_UPLOAD_BYTES} from '../shared/template-image.mjs';
 import {matchesMediaType} from '../server/template-file-validation.mjs';
 import {mediaRange} from '../server/template-media-range.mjs';
 import {videoDefinition,DEFAULT_VIDEO_ID} from '../shared/video-personalization.mjs';
@@ -105,6 +106,33 @@ export default async function handler(req,res){const store=videoStore(),service=
   if(b.analytics)waitUntil(recordVideoCheckout(req,action,result,b.analytics,templateId).catch(()=>console.warn('Video checkout reporting could not be saved.')));
   return respond(res,200,result);
  }
+ if(action==='scene-upload'){
+  method(req,['POST']);
+  const templateId=q.get('templateId'),invitationId=q.get('invitationId'),slot=q.get('slot');
+  await requireVideoVisibility(req,templateId,invitationId,{user});
+  await rate(req,'video-upload:'+user.id,40,3600);
+  const draft=await draftService({store}).get(user.id,invitationId);
+  if(draft.kind!=='video'||draft.template_id!==templateId)throw new HttpError(400,'Open the invitation before uploading a scene.');
+  const master=await loadVideoMaster(templateId,isVersionedVideo(templateId)?videoDraftVersion(templateId,draft.payload):undefined);
+  requireVideoRelease(master,process.env);
+  if(!uploadScenes(videoDefinition(templateId,master.version)).some(scene=>scene.slot===slot))throw new HttpError(400,'Choose an editable scene.');
+  const transport=String(req.headers['content-type']||'').split(';')[0];
+  const type=transport==='application/octet-stream'?req.headers['x-fmi-image-type']:transport;
+  if(!types.image.includes(type))throw new HttpError(400,'Choose a supported image.');
+  const limit=type==='image/png'?SCENE_PNG_UPLOAD_BYTES:limits.image;
+  if(Number(req.headers['content-length'])>limit)throw new HttpError(413,'File exceeds the upload limit.');
+  let bytes=req.body;
+  if(!Buffer.isBuffer(bytes)){
+   const chunks=[];let length=0;
+   for await(const chunk of req){length+=chunk.length;if(length>limit)throw new HttpError(413,'File exceeds the upload limit.');chunks.push(chunk);}
+   bytes=Buffer.concat(chunks);
+  }
+  if(bytes.length>limit)throw new HttpError(413,'File exceeds the upload limit.');
+  if(bytes.length<12||!uploadSignature(bytes,type))throw new HttpError(400,'The file contents do not match its type.');
+  const media=await saveSceneSource(store,draft,user.id,master.version,slot,type,bytes,id=>service.media(user.id,id));
+  if(!media.cutoutKey)waitUntil(photoCutout(store,media,{start:true,retryFailed:false,sourceBytes:bytes,onStart:()=>rate(req,'video-cutout:'+user.id,12,3600)}).catch(()=>console.warn('Scene background removal needs a status check.')));
+  return respond(res,200,{id:media.id});
+ }
  if(action==='reserve'){method(req,['POST']);const b=await bodyJson(req);await requireVideoVisibility(req,b.templateId||DEFAULT_VIDEO_ID,b.invitationId,{user});requireVideoRelease(await loadVideoMaster(b.templateId||DEFAULT_VIDEO_ID),process.env);await rate(req,'video-upload:'+user.id,40,3600);if(!types[b.kind])throw new HttpError(400,'Unsupported media type.');const draft=b.invitationId?await draftService({store}).get(user.id,b.invitationId):null;let sceneUpload;
  if(b.sceneSlot){
   if(b.kind!=='image'||!draft||draft.template_id!==b.templateId)throw new HttpError(400,'Open the invitation before uploading a scene.');
@@ -116,7 +144,7 @@ export default async function handler(req,res){const store=videoStore(),service=
  if(action==='local-upload'){method(req,['POST']);if(!store.local)throw new HttpError(404,'Unknown video action.');const m=await service.media(user.id,q.get('id'));if(m.status!=='pending')throw new HttpError(409,'Upload already completed.');const type=String(req.headers['content-type']||'').split(';')[0];if(!types[m.kind].includes(type))throw new HttpError(400,'Unsupported file type.');const chunks=[];let length=0;for await(const chunk of req){length+=chunk.length;if(length>limits[m.kind])throw new HttpError(413,'File exceeds the upload limit.');chunks.push(chunk);}const bytes=Buffer.concat(chunks);if(bytes.length<12||!uploadSignature(bytes,type))throw new HttpError(400,'The file contents do not match its type.');await store.putBytes(m.key,bytes,type);const current=await store.read('media/'+m.id+'.json');await store.save('media/'+m.id+'.json',{...m,status:'ready',sha256:hash(bytes),contentType:type,bytes:bytes.length},{etag:current.etag});return respond(res,200,{id:m.id});}
  if(action==='complete'){method(req,['POST']);const m=await service.media(user.id,q.get('id'));if(m.status==='ready')return respond(res,200,{id:m.id});const meta=await head(store.prefix+m.key);if(!types[m.kind].includes(meta.contentType)||meta.size>limits[m.kind]||meta.size<12)throw new HttpError(400,'Unsupported file type or size.');const bytes=await store.bytes(m.key);if(!uploadSignature(bytes,meta.contentType))throw new HttpError(400,'The file contents do not match its type.');const current=await store.read('media/'+m.id+'.json');await store.save('media/'+m.id+'.json',{...m,status:'ready',sha256:hash(bytes),contentType:meta.contentType,bytes:bytes.length},{etag:current.etag});return respond(res,200,{id:m.id});}
  if(action==='illustrate-photo')throw new HttpError(410,'Reopen Photos to upload your scene image.');
- if(action==='cutout'){method(req,['GET','POST']);const media=await service.media(user.id,q.get('id'));if(media.sceneOption&&req.method==='POST')throw new HttpError(400,'Use the scene illustration option.');if(media.sceneUpload&&req.method==='POST'&&!media.cutoutKey){const draft=await draftService({store}).get(user.id,media.invitationId);await validateSceneUpload(media,draft,id=>service.media(user.id,id));}const result=await photoCutout(store,media,{start:req.method==='POST',onStart:()=>rate(req,'video-cutout:'+user.id,12,3600)});return respond(res,result.ready?200:202,result);}
+ if(action==='cutout'){method(req,['GET','POST']);const media=await service.media(user.id,q.get('id'));if(req.method==='GET'&&media.sceneUpload&&q.get('stored')==='1')return respond(res,200,{ready:!!media.cutoutKey,started:!!media.cutoutRequest,failed:media.cutoutRequest?.status==='failed'});if(media.sceneOption&&req.method==='POST')throw new HttpError(400,'Use the scene illustration option.');if(media.sceneUpload&&req.method==='POST'&&!media.cutoutKey){const draft=await draftService({store}).get(user.id,media.invitationId);await validateSceneUpload(media,draft,id=>service.media(user.id,id));}const result=await photoCutout(store,media,{start:req.method==='POST',retryFailed:q.get('initial')!=='1',onStart:()=>rate(req,'video-cutout:'+user.id,12,3600)});return respond(res,result.ready?200:202,result);}
  if(action==='render'){method(req,['POST']);const b=await bodyJson(req,64000),templateId=b.templateId||DEFAULT_VIDEO_ID;await requireVideoVisibility(req,templateId,b.invitationId,{user});const savedDraft=await draftService({store}).get(user.id,b.invitationId,{optional:true});if(savedDraft&&savedDraft.template_id!==templateId)throw new HttpError(404,'Invitation not found.');const purchase=await videoPaymentService().requireAccess(user.id,b.invitationId,templateId);await rate(req,'video-render:'+user.id,5,3600);await validatePreparedCharacters(user.id,purchase.id,b.content?.photos,undefined,{templateId,draft:savedDraft});const job=await service.start(user.id,b.content,templateId,purchase.id,isVersionedVideo(templateId)?videoDraftVersion(templateId,savedDraft?.payload):undefined,savedDraft?.payload?.sceneChecks);await db('personalization_drafts?id=eq.'+purchase.id+'&owner_id=eq.'+user.id,{method:'PATCH',body:{last_job_id:job.id}});return respond(res,202,job);}
  if(action==='status'){method(req,['GET']);const job=await service.job(user.id,q.get('id'));waitUntil(stopCompletedRender(store,job));return respond(res,200,publicJob(job));}
  if(action==='delivery-link'){method(req,['GET']);const job=await service.job(user.id,q.get('id'));return respond(res,200,deliveryLink(job));}

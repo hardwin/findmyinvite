@@ -7,7 +7,7 @@ import {videoStore} from './video-personalise-store.mjs';
 
 const scopes={
  drafts:{get:'draft',save:'draft'},
- video:{template:'order','assist-status':'self','payment-status':'order',reserve:'order',render:'order',upload:'upload','local-upload':'media',complete:'media',cutout:'media','illustrate-photo':'media',media:'media',status:'job','delivery-link':'job'},
+ video:{template:'order','assist-status':'self','payment-status':'order','scene-upload':'order',reserve:'order',render:'order',upload:'upload','local-upload':'media',complete:'media',cutout:'media','illustrate-photo':'media',media:'media',status:'job','delivery-link':'job'},
  characters:{capabilities:'self','set-capabilities':'self',list:'order',sets:'order',submit:'order','set-submit':'order',approve:'character',retry:'character','set-approve':'set','set-confirm':'set','set-retry':'set','set-revise':'set'}
 };
 export async function videoActor(req,area,action,{uploadPath,store=videoStore(),query=db,authorize=requireOwner,record=audit}={}){
@@ -22,7 +22,7 @@ export async function videoActor(req,area,action,{uploadPath,store=videoStore(),
  if(!order||(!['captured','complimentary'].includes(order.status)&&!(order.free_access&&order.status==='pending')))throw denied();
  const q=new URL(req.url,'https://findmyinvite.com').searchParams;
  let input=Object.fromEntries(q);
- if(req.method==='POST'&&!['local-upload','upload'].includes(action)){
+ if(req.method==='POST'&&!['local-upload','upload','scene-upload'].includes(action)){
   input=await bodyJson(req,area==='drafts'?200000:area==='characters'?12000:64000);
   if(req.body===undefined)Object.defineProperty(req,'body',{value:input,configurable:true,writable:true});
  }
