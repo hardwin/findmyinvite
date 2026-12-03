@@ -25,7 +25,7 @@ export function OneClickPhotos(p:Props){
     if(!active)return;
     setBatch(status);setError('');
     if(status.started&&status.scenes.some(s=>s.state==='processing')){
-     if(++checks%10===0||checks===1&&status.scenes.every(s=>s.state==='processing'))await videoRequest(endpoint+'resume',args);
+     if(++checks%6===0)await videoRequest(endpoint+'resume',args);
      if(active)timer=setTimeout(refresh,3000);
     }
    }catch{if(active){setError('Couldn’t check your scene images. Your order is saved.');timer=setTimeout(refresh,6000);}}
