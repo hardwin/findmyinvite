@@ -99,14 +99,17 @@ export function videoPaymentService({store=videoPaymentStore(),env=process.env,n
   if(!row)throw new HttpError(409,'Payment status changed. Please reload.');
   return row;
  }
- async function recover(row){
+ async function recover(row,{beforePromo=false}={}){
   if(!row||!['pending','free'].includes(row.status))return row;
   const orderIds=[row.razorpay_order_id,...Object.keys(PHOTO_FEES).map(plan=>row.photo_checkouts?.[plan]?.razorpay_order_id)].filter(Boolean);
+  let awaitingPayment=false;
   for(const orderId of new Set(orderIds)){
    const payments=await gateway.get('orders/'+orderId+'/payments');
    const captured=payments.items?.find(p=>p.status==='captured'&&!p.amount_refunded);
    if(captured)return settle(orderId,captured.id,row.id);
+   if(beforePromo&&payments.items?.some(p=>p.status==='authorized'||p.status==='created'))awaitingPayment=true;
   }
+  if(beforePromo&&(awaitingPayment||!row.razorpay_order_id&&row.checkout_token&&Date.parse(row.checkout_started_at)>now()-120000))throw new HttpError(409,'Your payment is being confirmed. Check again in a moment.');
   return row;
  }
  async function status(owner,id,template){const row=await owned(owner,id,template);return publicPurchase(hasFreeAccess(row)&&!row.photo_checkouts?.revision?row:await recover(row),template);}
@@ -117,17 +120,18 @@ export function videoPaymentService({store=videoPaymentStore(),env=process.env,n
  }
  async function requirePlan(owner,id,template,plan){
   const row=await owned(owner,id,template);
-  if(row?.status==='captured'&&row.photo_plan===plan)return row;
+  if(row?.photo_plan===plan&&['captured','complimentary'].includes(row.status))return row;
   if(plan==='diy'&&row&&!row.photo_plan&&unlocked(row))return row;
   throw new HttpError(402,'Complete payment for this photo option to continue.');
  }
- async function promo(owner,id,template,code,plan){
+ async function promo(owner,id,template,code,plan='original'){
   if(!validVideoPromo(code,env))throw new HttpError(400,'That promo code is not valid. Please check it and try again.');
-  let row=await recover(await owned(owner,id,template,true));
-  if(PHOTO_FEES[row.photo_plan]&&plan==='original'&&!unlocked(row))row=await switchUnpaidPlan(row,'original');
-  if(PHOTO_FEES[row.photo_plan])throw new HttpError(402,'Complete payment for the selected photo option.');
+  if(!Object.hasOwn(PHOTO_FEES,plan))throw new HttpError(400,'Choose a photo option.');
+  let row=await recover(await owned(owner,id,template,true,plan),{beforePromo:true});
   if(row.status==='refunded')throw new HttpError(409,'Contact support for help with this invitation.');
+  if((row.photo_plan||'original')!==plan)row=await switchUnpaidPlan(row,plan);
   if(!unlocked(row))row=await store.patch(row.id,{status:'complimentary',promo_sha256:promoDigest(code),unlocked_at:new Date(now()).toISOString()},checkoutState(row))||await owned(owner,id,template);
+  if(!unlocked(row)||(row.photo_plan||'original')!==plan)throw new HttpError(409,'Your checkout changed. Reopen Photos to check the selected option.');
   return publicPurchase(row);
  }
  async function switchUnpaidPlan(row,plan){

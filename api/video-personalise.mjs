@@ -98,7 +98,7 @@ export default async function handler(req,res){const store=videoStore(),service=
   if(['payment-order','payment-promo'].includes(action)){
    const payload=draft?.payload,definition=videoDefinition(templateId,isVersionedVideo(templateId)?videoNewOrSavedVersion(templateId,payload):undefined);
    if(!draft||draft.template_id!==templateId)throw new HttpError(409,'Save the invitation before checkout.');
-   if(PHOTO_FEES[plan]&&(!uploadScenes(definition).length||action==='payment-promo'))throw new HttpError(400,'This photo option requires payment on a template with editable scenes.');
+   if(PHOTO_FEES[plan]&&!uploadScenes(definition).length)throw new HttpError(400,'This photo option needs a template with editable scenes.');
   }
   const payments=videoPaymentService(),args=[user.id,b.invitationId,templateId];
   const result=action==='payment-status'?await payments.status(...args):action==='payment-order'?await payments.order(...args,plan):action==='payment-promo'?await payments.promo(...args,b.code,plan):await payments.verify(...args,b);

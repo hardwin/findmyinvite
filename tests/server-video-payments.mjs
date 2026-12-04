@@ -187,7 +187,7 @@ test('only a verified purchase of the chosen photo plan opens that workflow',asy
   assert.equal(order.amount,videoQuote(tid,BLACK_FRIDAY_END,plan).totalPaise);
   assert.equal(order.photoPlan,plan);assert.equal(order.unlocked,false);
   await assert.rejects(f.service.requirePlan(owner,id,tid,plan),{status:402});
-  await assert.rejects(f.service.promo(owner,id,tid,code),{status:402});
+  await assert.rejects(f.service.promo(owner,id,tid,'invalid',plan),{status:400});
   const p=f.captured(order,{amount:order.amount});await f.service.verify(owner,id,tid,f.response(p));
   assert.equal((await f.service.requirePlan(owner,id,tid,plan)).photo_plan,plan);
   await assert.rejects(f.service.requirePlan(owner,id,tid,otherPlan),{status:402});
@@ -195,6 +195,30 @@ test('only a verified purchase of the chosen photo plan opens that workflow',asy
   await assert.rejects(f.service.order(owner,id,tid,otherPlan),{status:409});
   assert.equal((await f.service.order(owner,id,tid,plan)).unlocked,true);assert.equal(f.created.length,1);
  }
+});
+test('a valid promo covers the full selected photo plan including GST, once per invitation',async()=>{
+ for(const plan of ['original','diy','oneclick']){
+  const f=fixture(BLACK_FRIDAY_END),id=randomUUID(),tid='film-anbil-avan-v1';
+  const result=await f.service.promo(owner,id,tid,code,plan);
+  assert.equal(result.status,'complimentary');assert.equal(result.photoPlan,plan);
+  assert.equal(result.discount,videoQuote(tid,BLACK_FRIDAY_END,plan).totalPaise);
+  assert.equal(result.amount-result.discount,0);
+  assert.deepEqual(await f.service.promo(owner,id,tid,code,plan),result);
+  assert.equal((await f.service.order(owner,id,tid,plan)).unlocked,true);
+  if(plan!=='original')assert.equal((await f.service.requirePlan(owner,id,tid,plan)).status,'complimentary');
+  const other=plan==='oneclick'?'diy':'oneclick';
+  await assert.rejects(f.service.requirePlan(owner,id,tid,other),{status:402});
+  await assert.rejects(f.service.promo(owner,id,tid,code,other),{status:409});
+  assert.equal(f.created.length+f.calls.length,0);
+ }
+});
+test('applying a promo after switching from an unpaid checkout discounts the chosen option',async()=>{
+ const f=fixture(),id=randomUUID();
+ await f.service.order(owner,id,template,'oneclick');
+ const result=await f.service.promo(owner,id,template,code,'diy');
+ assert.equal(result.photoPlan,'diy');assert.equal(result.discount,result.amount);
+ assert.equal((await f.service.requirePlan(owner,id,template,'diy')).status,'complimentary');
+ assert.equal(f.created.length,1);
 });
 test('unpaid customers may switch prices and reuse their original gateway order',async()=>{
  const f=fixture(),id=randomUUID();
@@ -226,5 +250,7 @@ test('switching while the existing order has an authorized payment waits for con
  const f=fixture(),id=randomUUID(),diy=await f.service.order(owner,id,template,'diy');
  f.captured(diy,{status:'authorized',amount:diy.amount});
  await assert.rejects(f.service.order(owner,id,template,'oneclick'),/being confirmed/);
+ await assert.rejects(f.service.promo(owner,id,template,code,'diy'),/being confirmed/);
+ assert.equal(f.rows.get(id).status,'pending');
  assert.equal(f.created.length,1);
 });

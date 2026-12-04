@@ -37,8 +37,10 @@ const filmFixture=`<!doctype html><script>
 const browser=process.env.FMI_BROWSER==='webkit'?await webkit.launch():await chromium.launch({executablePath:process.env.VIDEO_CHROMIUM_PATH});
 const fixtureDir=await mkdtemp(join(tmpdir(),'fmi-scene-')),uploadFile=join(fixtureDir,'scene.png');
 await writeFile(uploadFile,png);
-try{for(const width of (benchmark?[390]:[390,768,375,430])){
- const assisted=width===768,generated=width===375,original=width===430;
+try{for(const width of (benchmark?[390]:[390,768,375,430,320,360])){
+ const promo=width===320||width===360,assisted=width===768,generated=width===375||width===320,original=width===430;
+ let releaseOrder;
+ const orderGate=width===375?new Promise(resolve=>{releaseOrder=resolve;}):undefined;
  let generationStarted=false,approved=false,releaseImages=false;
  const results=def.photoSlots.map(s=>({slot:s.slot,id:randomUUID()}));
  const refBytes=new Map(),refIDs=new Set();
@@ -58,7 +60,7 @@ try{for(const width of (benchmark?[390]:[390,768,375,430])){
  let holdFirst=!benchmark&&width===390,finishUpload;
  const uploadGate=new Promise(resolve=>{finishUpload=resolve;});
  let lostSave=false,failedUpload=false,reloading=false;
- const viewportOptions={viewport:{width,height:844},hasTouch:true};
+ const viewportOptions={viewport:{width,height:promo?568:844},hasTouch:true};
  let context=await browser.newContext(viewportOptions),page=await context.newPage();
  const owner=randomUUID(),invitation=randomUUID(),errors=[],calls=[];
  let record={id:invitation,owner,kind:'video',templateId:def.id,payload:{masterVersion:1,content:structuredClone(def.example),formStepId:'characters',personalPhotosEnabled:true,references:{}},revision:1,updatedAt:new Date().toISOString()},paid=false;
@@ -162,10 +164,16 @@ try{for(const width of (benchmark?[390]:[390,768,375,430])){
    if(action?.startsWith('payment-')){
     calls.push(action);
     const plan=generated?'oneclick':original?'original':'diy';
-    if(action==='payment-order')assert.equal(body.photoPlan,plan);
+    if(action==='payment-status'&&width===375&&!paid)return route.abort('timedout');
+    if(action==='payment-order'){assert.equal(body.photoPlan,plan);await orderGate;}
+    if(action==='payment-promo'){
+     assert.equal(body.photoPlan,plan);
+     if(body.code!=='FIXTURE-PROMO')return route.fulfill({status:400,json:{error:'That promo code is not valid.'}});
+     paid=true;
+    }
     if(action==='payment-verify')paid=true;
     const quote=videoQuote(def.id,Date.now(),plan);
-    return reply({invitationId:invitation,photoPlan:paid&&!assisted?plan:null,amount:quote.totalPaise,currency:'INR',quote,status:paid?'captured':'pending',unlocked:paid,keyId:'fixture',orderId:'order_fixture'});
+    return reply({invitationId:invitation,photoPlan:paid&&!assisted?plan:null,amount:quote.totalPaise,currency:'INR',quote,status:paid?(promo?'complimentary':'captured'):'pending',discount:paid&&promo?quote.totalPaise:0,unlocked:paid,keyId:'fixture',orderId:'order_fixture'});
    }
    return reply(config);
   }
@@ -174,6 +182,23 @@ try{for(const width of (benchmark?[390]:[390,768,375,430])){
  }
  await connectPage();
  await page.goto('https://shop.test/video-personalise?template='+def.id+'&draft='+invitation+(assisted?'&assist=1':''));
+ const footer=page.locator('.vp-form-footer');
+ if(promo){
+  await page.getByRole('radio',{name:generated?/Let AI personalise for you/:/Add your photos yourself/}).check();
+  const button=footer.getByRole('button',{name:/Continue with/});
+  await button.waitFor();
+  const bounds=await button.boundingBox();assert.ok(bounds.y>=0&&bounds.y+bounds.height<=568);
+  await footer.getByText('Have a promo code?',{exact:true}).tap();
+  const code=footer.getByRole('textbox',{name:'Promo code',exact:true});
+  await code.fill('INVALID');await footer.getByRole('button',{name:'Apply',exact:true}).tap();
+  await page.getByText(/That promo code is not valid/).waitFor();
+  await code.fill('FIXTURE-PROMO');await footer.getByRole('button',{name:generated?'Apply code and continue':'Apply',exact:true}).tap();
+  await page.getByLabel('Add bride photo',{exact:true}).waitFor();
+  assert.equal(calls.filter(action=>action==='payment-promo').length,2);
+  assert.equal(calls.includes('payment-order'),false);
+  await page.reload();await page.getByLabel('Add bride photo',{exact:true}).waitFor();
+  console.log(width+'px '+(generated?'AI':'DIY')+' full promo and resume passed');await context.close();continue;
+ }
  if(original||generated){
   await page.getByRole('radio').first().waitFor();assert.equal(await page.getByRole('radio').count(),3);
   const choices=page.getByRole('group',{name:'Personalise with your photos'});
@@ -182,7 +207,7 @@ try{for(const width of (benchmark?[390]:[390,768,375,430])){
   assert.deepEqual(await choices.locator('.vp-plan-price strong').allTextContents(),totals);
   assert.equal(await choices.getByText('Including GST',{exact:true}).count(),3);
   await choices.getByRole('radio',{name:/Let AI personalise for you.*Easiest option/}).check();
-  await choices.getByRole('button',{name:'Continue with AI personalisation'}).waitFor();
+  await footer.getByRole('button',{name:'Continue with AI personalisation'}).waitFor();
   if(original){
    await choices.getByRole('radio',{name:/Keep original photos/}).check();
    await page.getByRole('button',{name:'Continue with original photos'}).click();
@@ -193,7 +218,9 @@ try{for(const width of (benchmark?[390]:[390,768,375,430])){
    assert.equal(calls.includes('upload'),false);
   }else{
    assert.equal(await page.getByLabel('Add bride photo',{exact:true}).count(),0);
-   await page.getByRole('button',{name:'Continue with AI personalisation'}).click();
+   await footer.getByRole('button',{name:'Continue with AI personalisation'}).tap();
+   const opening=footer.getByRole('button',{name:'Opening checkout…'});
+   await opening.waitFor();assert.ok(await opening.isDisabled());releaseOrder();
    for(const [role,bytes] of [['bride',bride],['groom',groom]]){
     const [chooser]=await Promise.all([page.waitForEvent('filechooser'),page.getByLabel('Add '+role+' photo',{exact:true}).tap()]);
     await chooser.setFiles({name:role+'.png',mimeType:'image/png',buffer:bytes});
@@ -214,7 +241,7 @@ try{for(const width of (benchmark?[390]:[390,768,375,430])){
  if(!assisted&&!legacy){
   await page.getByRole('radio',{name:/Add your photos yourself/}).check();
   assert.equal(await page.getByLabel('Add bride photo',{exact:true}).count(),0);
-  await page.getByRole('button',{name:'Continue with DIY personalisation'}).click();
+  await footer.getByRole('button',{name:'Continue with DIY personalisation'}).tap();
  }
  await page.getByRole('article',{name:'Opening couple',exact:true}).waitFor();
  if(width===768)await page.waitForFunction(()=>document.querySelector('iframe[title="Personalised invitation"]')?.contentDocument?.body?.dataset.photoCount==='0');

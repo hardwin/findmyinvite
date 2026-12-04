@@ -46,6 +46,7 @@ export function BusyNotice({message,percent,secondsRemaining}:{message:string;pe
 export function useComfortableFieldFocus(){
  useEffect(()=>{let timer:ReturnType<typeof setTimeout>,raf=0;let body:HTMLElement|null=null;
   const align=()=>{body=document.querySelector<HTMLElement>('.vp-form-body');if(!body)return;const field=document.activeElement;if(!(field instanceof HTMLElement)||!field.matches(fieldSelector)){body.style.paddingBottom='';return;}
+   if(!body.contains(field)){body.style.paddingBottom='';return;}
    const mobile=matchMedia('(max-width:760px)').matches,keyboard=mobile&&innerHeight-(visualViewport?.height||innerHeight)>120;
    const wrapper=field.closest<HTMLElement>('.tf-field')||field,box=body.getBoundingClientRect();
    // Only the keyboard session needs room below the final field to bring its label up.
@@ -58,11 +59,12 @@ export function useComfortableFieldFocus(){
   return()=>{clearTimeout(timer);cancelAnimationFrame(raf);if(body)body.style.paddingBottom='';document.removeEventListener('focusin',schedule);document.removeEventListener('focusout',schedule);visualViewport?.removeEventListener('resize',schedule);window.removeEventListener('resize',schedule);};
  },[]);
 }
-export function ActionBar({view,action,back,working,hidden,onHeight}:{view:EditorViewport;action:EditorAction;back:()=>void;working:boolean;hidden:boolean;onHeight:(height:number)=>void}){
+export function ActionBar({view,action,back,working,hidden,onHeight,children}:{view:EditorViewport;action:EditorAction;back:()=>void;working:boolean;hidden:boolean;onHeight:(height:number)=>void;children?:ReactNode}){
  const ref=useRef<HTMLElement>(null);
  useEffect(()=>{if(!ref.current)return;const observer=new ResizeObserver(()=>onHeight(Math.ceil(ref.current!.getBoundingClientRect().height)));observer.observe(ref.current);return()=>observer.disconnect();},[onHeight]);
  useEffect(()=>{document.documentElement.style.setProperty('--vp-visible-bottom',Math.max(0,innerHeight-view.top-view.height)+'px');return()=>{document.documentElement.style.removeProperty('--vp-visible-bottom');};},[view.top,view.height]);
  return <footer ref={ref} className="vp-form-footer" inert={hidden} aria-hidden={hidden||undefined}>
+  {children}
   {!working&&action.disabled&&action.reason&&<p id="vp-action-reason" className="vp-action-reason">{action.reason}</p>}
   <div className="vp-action-buttons"><button type="button" onPointerDown={e=>e.preventDefault()} onClick={back}>Back</button>{!working&&<button type="button" className="vp-primary" aria-describedby={action.disabled?'vp-action-reason':undefined} disabled={action.disabled} onPointerDown={e=>e.preventDefault()} onClick={()=>void action.run()}>{action.label}</button>}</div>
  </footer>;

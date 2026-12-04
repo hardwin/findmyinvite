@@ -12,7 +12,7 @@ import {SCENE_UPLOAD_WORKFLOW,sceneUploadPrompt,uploadScenes,uploadedEveryScene,
 import {SceneReferences,type SceneReferencesMap} from './SceneReferences';
 import {SceneReview} from './SceneReview';
 import {SceneCutoutTask} from './SceneCutoutTask';
-import {PhotoOptions} from './PhotoOptions';
+import {PhotoOptions,photoOptions} from './PhotoOptions';
 import {OneClickPhotos} from './OneClickPhotos';
 import {SceneUploadCard} from './SceneUploadCard';
 import {VideoDelivery} from './VideoDelivery';
@@ -38,7 +38,7 @@ import {optimise,SCENE_PNG_UPLOAD_BYTES,IMAGE_UPLOAD_BYTES} from '../../shared/t
 import {upload} from '@vercel/blob/client';
 import AuthModal from '../AuthModal';
 import type {VideoMasterManifest,VideoPersonalization,VideoRenderJob,CharacterProfile} from './types';
-import {VideoCheckout} from './VideoCheckout';
+import {VideoCheckout,VideoPromo} from './VideoCheckout';
 import {useCheckoutPurchase} from './BlackFridayOffer';
 import {checkoutVideo,applyVideoPromo,videoPurchase,paidPhotoPlan,photoQuote,type VideoPurchase,type PhotoPlan} from './checkout';
 import {FloatingPreview} from './FloatingPreview';
@@ -62,6 +62,8 @@ function VideoEditor(){
  const toastHeight=useToastHeight(),view=useEditorViewport(),[footerHeight,setFooterHeight]=useState(110),[previewHidden,setPreviewHidden]=useState(()=>{try{return localStorage.getItem('fmi-video-preview-hidden')==='1';}catch{return false;}}),[validated,setValidated]=useState<Record<string,boolean>>({});
  useEffect(()=>{document.documentElement.style.setProperty('--vp-action-height',footerHeight+'px');return()=>{document.documentElement.style.removeProperty('--vp-action-height');};},[footerHeight]);
  useEffect(()=>{try{localStorage.setItem('fmi-video-preview-hidden',previewHidden?'1':'0');}catch{}if(previewHidden){setPreviewExpanded(false);setPlaying(false);}},[previewHidden]);
+ const [photoPromo,setPhotoPromo]=useState('');
+ const operationRunning=useRef(false);
  const [oneClickApproved,setOneClickApproved]=useState(false);
  const [photoPlan,setPhotoPlan]=useState<PhotoPlan|null>(null),[photoError,setPhotoError]=useState('');
  const [sceneUploadIssue,setSceneUploadIssue]=useState<{slot:string;message:string}|null>(null);
@@ -91,7 +93,7 @@ function VideoEditor(){
  const paidPlan=paidPhotoPlan(purchase);
  const activePlan=paidPlan?(photoPlan==='original'?'original':paidPlan):(photoPlan??purchase?.photoPlan??(legacyAccess?'diy':null));
  const personalPhotosEnabled=hasPhotoOptions&&(activePlan==='diy'||activePlan==='oneclick');
- const photoAccess=personalPhotosEnabled&&(legacyAccess&&activePlan==='diy'||purchase?.status==='captured'&&purchase.photoPlan===activePlan);
+ const photoAccess=personalPhotosEnabled&&paidPlan===activePlan;
  const trackedEditor=useRef('');
  useEffect(()=>{
   if(!config||!invitationId||trackedEditor.current===invitationId)return;
@@ -114,7 +116,7 @@ function VideoEditor(){
  const canvas=useRef<HTMLCanvasElement>(null),renderer=useRef<any>(null),contentRef=useRef(activeContent),frameRef=useRef(frame),heading=useRef<HTMLHeadingElement>(null),loadedKey=useRef(''),[draftKey,setDraftKey]=useState(''),urls=useRef<string[]>([]),drawRevision=useRef(0);
  const storageKey='fmi-video-v2:'+templateId+':'+owner,staleJob=videoRenderChanged(jobContent,activeContent);
  useEffect(()=>{const auth=()=>setOwner(assistedOrder()?'assist:'+assistedOrder():readSession()?.user.id||'guest');window.addEventListener('fmi-auth-changed',auth);return()=>window.removeEventListener('fmi-auth-changed',auth);},[]);
- useEffect(()=>{if(!config||!draft.ready||!draft.id)return;const raw=draft.initial;setInvitationId(draft.id);setPurchase(null);setJob(null);setJobContent('');setPending({});if(raw?.step===2&&!raw.formStepId&&!raw.formVersion)photoSectionLink.current=true;setReferences(raw?.references||{});setPhotoPlan(Object.hasOwn(raw||{},'photoPlan')?raw.photoPlan:(raw?.charactersChoice==='original'&&raw?.personalPhotosEnabled===false?'original':null));setOneClickApproved(raw?.oneClickApproved===true);const checks=raw?.sceneChecks||{};setSceneChecks(checks);
+ useEffect(()=>{if(!config||!draft.ready||!draft.id)return;const raw=draft.initial;setInvitationId(draft.id);setPurchase(null);setPhotoPromo('');setJob(null);setJobContent('');setPending({});if(raw?.step===2&&!raw.formStepId&&!raw.formVersion)photoSectionLink.current=true;setReferences(raw?.references||{});setPhotoPlan(Object.hasOwn(raw||{},'photoPlan')?raw.photoPlan:(raw?.charactersChoice==='original'&&raw?.personalPhotosEnabled===false?'original':null));setOneClickApproved(raw?.oneClickApproved===true);const checks=raw?.sceneChecks||{};setSceneChecks(checks);
   const firstMissing=photoSlots.findIndex(s=>!sceneChoiceReady(raw?.content?.photos?.[s.slot],checks[s.slot]));
   const savedSlot=raw?.sceneUploadSlot;
   setSceneIndex(Math.max(0,savedSlot&&photoSlots.some(s=>s.slot===savedSlot)?photoSlots.findIndex(s=>s.slot===savedSlot):firstMissing));
@@ -240,7 +242,7 @@ function VideoEditor(){
   }catch(e){if(renderer.current===r)setPreviewError((e as Error).message);}
  }
  async function togglePlayback(){if(playing){setPlaying(false);return;}const r=renderer.current;if(!r)return;const at=frame===totalFrames-1?0:frame;if(at!==frame){setFrame(at);frameRef.current=at;}try{audioController.current?.start();await r.setPlayback?.(true,at);setPlaying(true);}catch{setPreviewError('Tap Load preview to allow video playback on this device, then press Play.');}}
- async function run(task:()=>Promise<void>,report:(message:string)=>void=setError){if(busy)return;setBusy(true);setError('');try{await task();}catch(e){report((e as Error).message);}finally{setBusy(false);}}
+ async function run(task:()=>Promise<void>,report:(message:string)=>void=setError){if(busy||operationRunning.current)return;operationRunning.current=true;setBusy(true);setError('');try{await task();}catch(e){report((e as Error).message);}finally{operationRunning.current=false;setBusy(false);}}
  async function uploadMedia(processed:File,kind:'image'|'audio'){
   await draft.flush();const reserved=await templateApi<{id:string;pathname:string}>(API+'?action=reserve',{kind,templateId,invitationId});const token=await templateToken();
   if(config?.localUploads){const response=await fetch(API+'?action=local-upload&id='+reserved.id,{method:'POST',headers:{...assistHeaders(),Authorization:'Bearer '+token,'Content-Type':processed.type},body:processed});if(!response.ok)throw Error((await response.json()).error||'Upload failed.');}
@@ -352,7 +354,31 @@ function VideoEditor(){
   if(saved.job?.contentRevision===revision&&['queued','running','ready'].includes(saved.job.status)&&Date.parse(saved.job.expiresAt)>Date.now())return saved.job;
   throw Error('Your details are saved. Reopen this invitation to check the latest video status.');
  });setJob(created);setJobContent(JSON.stringify(activeContent));});}
- async function applyPromo(code:string){if(!requireAccount())return;await run(async()=>{await saveDraft();setPurchase(await applyVideoPromo(invitationId,templateId,code));});}
+ async function applyPromo(code:string,advance=false){
+  if(!requireAccount())return;
+  const plan=activePlan||'original';
+  await run(async()=>{
+   await saveDraft();
+   const result=await applyVideoPromo(invitationId,templateId,code,plan);
+   setPurchase(result);setPhotoPromo('');
+   if(result.status==='complimentary')setNotice('Promo applied. ₹0 to pay.');
+   if(advance&&plan==='original')move(step+1);
+  });
+ }
+ async function continuePhotoPlan(){
+  if(!activePlan)return;
+  if(showPhotoPromo&&photoPromo.trim())return applyPromo(photoPromo,true);
+  if(activePlan==='original'){move(step+1);return;}
+  if(!requireAccount())return;
+  await run(async()=>{
+   await saveDraft();
+   try{
+    const result=await checkoutVideo(invitationId,templateId,activePlan);
+    setPurchase(result);
+    if(result.unlocked)setPhotoPlan(result.photoPlan||activePlan);
+   }catch(error){void videoPurchase(invitationId,templateId).then(setPurchase).catch(()=>{});throw error;}
+  });
+ }
 
  function download(){const form=downloadPanel.current?.querySelector('form');if(form)form.requestSubmit();else downloadPanel.current?.scrollIntoView({block:'center'});}
  function revealField(path:string){const index=VIDEO_FORM.steps.findIndex(s=>s.questions.some(q=>q.path===path));if(index>=0&&index!==step)move(index);requestAnimationFrame(()=>{const input=document.getElementById('video-'+path);input?.scrollIntoView({block:'center'});input?.focus({preventScroll:true});});}
@@ -391,6 +417,10 @@ function VideoEditor(){
  useEditorIssue('local-storage',draft.status==='Browser storage unavailable'?draft.status:'');
  useEditorIssue('draft',draft.error,draft.error?{label:draft.record?.conflict?'Reload saved version':'Retry saving',reason:'',run:()=>run(()=>draft.record?.conflict?draft.reload():saveDraft())}:undefined);
  const inlineScene=current.id==='characters'&&hasPhotoOptions;
+ const choosingPlan=inlineScene&&!photoAccess;
+ const selectedPhotoOption=photoOptions.find(option=>option.id===activePlan);
+ const showPhotoPromo=choosingPlan&&!!activePlan&&!paidPlan&&planPrice.amount>0;
+ const usingPhotoPromo=showPhotoPromo&&!!photoPromo.trim();
  const previewIssue=inlineScene&&(previewHidden||view.mobile&&!previewExpanded)?'':previewError;
  useEditorIssue('preview',previewIssue?customerMessage(previewIssue,'The preview could not load. Tap Retry preview to try again.'):'',previewIssue?{label:photoError?'Review photos':'Retry preview',reason:'',run:()=>photoError?openPhotos():retryPreview()}:undefined);
  useEditorIssue('photos',personalPhotosEnabled?photoError||Object.values(visiblePending).find(p=>p.error)?.error||'':'', {label:'Review photos',reason:'',run:openPhotos});
@@ -398,6 +428,10 @@ function VideoEditor(){
  useEditorIssue('notice',notice,undefined,true);
  let action:EditorAction={label:'Next',reason:'',run:nextQuestion};
  if(current.id==='characters'&&personalPhotosEnabled&&owner==='guest')action={label:'Sign in to add images',reason:'',run:()=>setSignin(true)};
+ if(choosingPlan)action={
+  label:busy?(usingPhotoPromo?'Applying promo…':'Opening checkout…'):usingPhotoPromo?'Apply code and continue':selectedPhotoOption?.action||'Continue',
+  disabled:busy||!activePlan,reason:'',run:continuePhotoPlan
+ };
  if(current.id==='review'){
   if(job&&['queued','running'].includes(job.status))action={label:'Creating your video…',reason:'Your video is being created. You can leave and return later.',disabled:true,run:()=>{}};
   else if(job?.status==='ready'&&!staleJob&&!Object.keys(visiblePending).length)action={label:/Instagram/i.test(navigator.userAgent)?'Download options':'Download HD MP4',reason:'Your video is ready.',run:download};
@@ -424,11 +458,7 @@ function VideoEditor(){
  {'shared' in current&&current.shared?.map(item=><div className="vp-shared-detail" key={item.step}><div><small>{item.label}</small><p>{item.fields.map(field=>content[field as keyof VideoPersonalization]).filter(Boolean).join(' · ')||'Not entered yet'}</p></div><button type="button" onClick={()=>move(VIDEO_FORM.steps.findIndex(s=>s.id===item.step))}>Edit<span className="vp-sr-only"> {item.label}</span></button></div>)}
 
  {current.id==='characters'&&photoSlots.length>0&&<section className="vp-personal-photos" id="personal-photos">
-  <PhotoOptions templateId={templateId} plan={activePlan} purchase={purchase} guest={owner==='guest'} busy={busy} access={photoAccess} onSelect={plan=>{setError('');setNotice('');setTouched(true);setPhotoPlan(plan);}} onContinue={()=>{
-   if(activePlan==='original'){move(step+1);return;}
-   if(!activePlan||!requireAccount())return;
-   void run(async()=>{await saveDraft();try{const result=await checkoutVideo(invitationId,templateId,activePlan);setPurchase(result);if(result.unlocked)setPhotoPlan(result.photoPlan||activePlan);}catch(e){void videoPurchase(invitationId,templateId).then(setPurchase).catch(()=>{});throw e;}});
-  }}/>
+  <PhotoOptions templateId={templateId} plan={activePlan} purchase={purchase} busy={busy} access={photoAccess} onSelect={plan=>{setError('');setNotice('');setTouched(true);setPhotoPlan(plan);}}/>
   {activePlan==='oneclick'&&photoAccess&&<OneClickPhotos key={invitationId} invitationId={invitationId} templateId={templateId} labels={Object.fromEntries(photoSlots.map(s=>[s.slot,s.label]))}
    roles={[...new Set<string>(photoSlots.flatMap(scene=>sceneRoles(definition,scene)))]} references={references} saveReference={saveReference} save={saveDraft} onApproved={async scenes=>{
     const photos=Object.fromEntries(scenes.map(s=>[s.slot,{id:s.id,mode:'cutout' as const,confirmed:true}]));
@@ -452,5 +482,7 @@ function VideoEditor(){
  </section>}
  {current.id==='music'&&<MusicLibraryPicker id="video-music-library" label="Background music" value={content.music.mode==='library'?libraryMusicUrl(content.music.id):content.music.mode==='upload'?'uploaded':''} onChange={value=>{setTouched(true);setContent(c=>({...c,music:value?{mode:'library',id:new URL(value,location.origin).searchParams.get('id')!}:{mode:'none'}}));}} disabled={busy} onBusyChange={setBusy} hint="Choose a soundtrack for both your preview and downloaded video." customUpload={<><label className="vp-choice">Your own song<input type="file" accept="audio/mpeg,audio/mp4,audio/wav,audio/aac,audio/ogg" disabled={busy||!config?.ready} onChange={e=>{const file=e.target.files?.[0];if(file)void addFile(file);e.target.value='';}}/></label>{pending.__music&&<button disabled={busy} onClick={()=>retryUpload('__music')}>Retry song upload</button>}{content.music.mode==='upload'&&<p><Check size={16}/> Your song is selected.</p>}</>}/>}
  {current.id==='review'&&<>{job?.status==='ready'&&!staleJob&&<div ref={downloadPanel}><VideoDelivery key={job.id} jobId={job.id}/></div>}<details className="vp-review-details"><summary><strong>{invitationNames(content)||'Invitation details'}</strong><small>{content.weddingDate||content.partyDate||content.eventDate}</small></summary><div className="vp-review-sections">{VIDEO_FORM.steps.filter(s=>s.questions.length).map(s=><details className="vp-summary" key={s.id}><summary>{s.title}<span>{s.id==='names'?invitationNames(content):s.id==='events'?content.weddingDate:''}</span></summary><dl>{s.questions.map(q=><div key={q.path}><dt>{q.label}</dt><dd>{String(content[q.path]||'—')}</dd></div>)}</dl><button onClick={()=>move(VIDEO_FORM.steps.indexOf(s))}>Edit {s.title.toLowerCase()}</button></details>)}</div></details><p className="vp-review-music">Music: {content.music.mode==='library'?config?.musicTracks.find(t=>t.id===canonicalMusicId(content.music.id))?.title||definition?.musicLabel||'Your chosen music':content.music.mode==='upload'?'Your song':'Silent'}. {VIDEO_FORM.steps.some(s=>s.id==='music')&&<button onClick={()=>move(VIDEO_FORM.steps.findIndex(s=>s.id==='music'))}>Edit music</button>}</p>{personalPhotosEnabled&&<SceneReview scenes={photoSlots} images={photoURLs} pending={pending} checks={sceneChecks} issues={cutoutIssues} onRetry={retryCutout} onEdit={editScene}/>} {personalReady&&checkout}{personalReady&&<><label className="vp-choice"><input id="video-confirm" type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)}/>I’ve checked the names, dates and spellings.</label></>}{job?.status==='ready'&&staleJob&&<details><summary>Download previous MP4</summary><VideoDelivery key={job.id} jobId={job.id}/></details>}</>}
- </div><BusyNotice message={previewExpanded?'':progressMessage} percent={(current.id==='review'&&job&&['queued','running'].includes(job.status)?job.progress:null)} secondsRemaining={renderRemaining}/><ActionBar view={view} action={action} back={back.requestBack} working={!!progressMessage||inlineScene} hidden={previewExpanded||signin} onHeight={setFooterHeight}/></section></div>{back.dialog}{signin&&<AuthModal onClose={()=>setSignin(false)} onBeforeRedirect={saveDraft} returnTo={'/video-personalise?template='+encodeURIComponent(templateId)+'&draft='+invitationId}/>}</main>;
+ </div><BusyNotice message={previewExpanded?'':progressMessage} percent={(current.id==='review'&&job&&['queued','running'].includes(job.status)?job.progress:null)} secondsRemaining={renderRemaining}/><ActionBar view={view} action={action} back={back.requestBack} working={!!progressMessage||inlineScene&&!choosingPlan} hidden={previewExpanded||signin} onHeight={setFooterHeight}>
+  {showPhotoPromo&&<VideoPromo code={photoPromo} setCode={setPhotoPromo} busy={busy} onApply={()=>void applyPromo(photoPromo)}/>}
+ </ActionBar></section></div>{back.dialog}{signin&&<AuthModal onClose={()=>setSignin(false)} onBeforeRedirect={saveDraft} returnTo={'/video-personalise?template='+encodeURIComponent(templateId)+'&draft='+invitationId}/>}</main>;
 }
