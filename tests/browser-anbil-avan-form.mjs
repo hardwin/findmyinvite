@@ -13,6 +13,7 @@ import {sceneSheet,sheetSpec} from '../server/video-scene-sheet.mjs';
 import {videoConfig} from '../server/video-personalise.mjs';
 import {ANBIL_AVAN_DEFINITION as def} from '../shared/anbil-avan-video.mjs';
 import {uploadReference,sceneRoles} from '../shared/scene-uploads.mjs';
+import {videoQuote} from '../shared/video-pricing.mjs';
 const config=await videoConfig({VIDEO_PERSONALISE_ENABLED:'1'},def.id,{tracks:[],assignments:[]},1);
 config.ready=true;config.localUploads=true;config.templateCode='FMI#0111';
 const bundle=await build({stdin:{loader:'tsx',resolveDir:process.cwd(),contents:`import './src/style.css';import './src/iteration2.css';import './src/discovery.css';import './src/glass-theme.css';import './src/storefront-density.css';import React from 'react';import{createRoot}from'react-dom/client';import Editor from './src/video/VideoPersonalise';createRoot(document.getElementById('app')).render(<Editor/>);`},bundle:true,write:false,platform:'browser',format:'iife',jsx:'automatic',loader:{'.css':'css'},define:{'process.env.NODE_ENV':'"production"'},external:['/assets/*'],outfile:'fixture.js',logLevel:'silent'});
@@ -158,7 +159,14 @@ try{for(const width of (benchmark?[390]:[390,768,375,430])){
    if(action==='delivery-link')return reply({path:'/download/video#fixture'});
    if(action==='reserve'){const id=randomUUID();if(body.sceneSlot){assert.ok(def.photoSlots.some(s=>s.slot===body.sceneSlot));sceneIds.set(id,body.sceneSlot);}else{assert.equal(body.kind,'image');assert.equal(body.invitationId,invitation);refIDs.add(id);}return reply({id,pathname:'fixture.png'});}
    if(action==='local-upload'){const id=u.searchParams.get('id');if(refIDs.has(id))assert.ok(refBytes.get(id)?.bytes.length);else{calls.push('upload');if(holdFirst)await uploadGate;}return reply({ready:true});}
-   if(action?.startsWith('payment-')){calls.push(action);if(action==='payment-verify')paid=true;return reply({invitationId:invitation,photoPlan:paid&&!assisted?(generated?'oneclick':original?'original':'diy'):null,amount:35282,currency:'INR',quote:{basePaise:29900,taxBps:1800,taxPaise:5382,totalPaise:35282},status:paid?'captured':'pending',unlocked:paid,keyId:'fixture',orderId:'order_fixture'});}
+   if(action?.startsWith('payment-')){
+    calls.push(action);
+    const plan=generated?'oneclick':original?'original':'diy';
+    if(action==='payment-order')assert.equal(body.photoPlan,plan);
+    if(action==='payment-verify')paid=true;
+    const quote=videoQuote(def.id,Date.now(),plan);
+    return reply({invitationId:invitation,photoPlan:paid&&!assisted?plan:null,amount:quote.totalPaise,currency:'INR',quote,status:paid?'captured':'pending',unlocked:paid,keyId:'fixture',orderId:'order_fixture'});
+   }
    return reply(config);
   }
   return route.fulfill({status:204,body:''});
@@ -168,9 +176,16 @@ try{for(const width of (benchmark?[390]:[390,768,375,430])){
  await page.goto('https://shop.test/video-personalise?template='+def.id+'&draft='+invitation+(assisted?'&assist=1':''));
  if(original||generated){
   await page.getByRole('radio').first().waitFor();assert.equal(await page.getByRole('radio').count(),3);
-  await page.getByRole('radio',{name:original?/Original artwork/:/One-click image creation/}).check();
+  const choices=page.getByRole('group',{name:'Personalise with your photos'});
+  assert.deepEqual(await choices.locator('.vp-plan-fee').allTextContents(),['Free','+₹99','+₹299']);
+  const totals=['original','diy','oneclick'].map(plan=>'₹'+(videoQuote(def.id,Date.now(),plan).totalPaise/100).toLocaleString('en-IN'));
+  assert.deepEqual(await choices.locator('.vp-plan-price strong').allTextContents(),totals);
+  assert.equal(await choices.getByText('Including GST',{exact:true}).count(),3);
+  await choices.getByRole('radio',{name:/Let AI personalise for you.*Easiest option/}).check();
+  await choices.getByRole('button',{name:'Continue with AI personalisation'}).waitFor();
   if(original){
-   await page.getByRole('button',{name:'Continue with original artwork'}).click();
+   await choices.getByRole('radio',{name:/Keep original photos/}).check();
+   await page.getByRole('button',{name:'Continue with original photos'}).click();
    await page.locator('#video-confirm').check();
    await page.getByRole('button',{name:/^Pay ₹/}).click();
    await page.getByRole('button',{name:'Create my video',exact:true}).click();
@@ -178,7 +193,7 @@ try{for(const width of (benchmark?[390]:[390,768,375,430])){
    assert.equal(calls.includes('upload'),false);
   }else{
    assert.equal(await page.getByLabel('Add bride photo',{exact:true}).count(),0);
-   await page.getByRole('button',{name:/Pay ₹.* and start/}).click();
+   await page.getByRole('button',{name:'Continue with AI personalisation'}).click();
    for(const [role,bytes] of [['bride',bride],['groom',groom]]){
     const [chooser]=await Promise.all([page.waitForEvent('filechooser'),page.getByLabel('Add '+role+' photo',{exact:true}).tap()]);
     await chooser.setFiles({name:role+'.png',mimeType:'image/png',buffer:bytes});
@@ -197,9 +212,9 @@ try{for(const width of (benchmark?[390]:[390,768,375,430])){
   console.log((original?'Original artwork':'One-click payment, resume and approval')+' passed');await context.close();continue;
  }
  if(!assisted&&!legacy){
-  await page.getByRole('radio',{name:/DIY with ChatGPT/}).check();
+  await page.getByRole('radio',{name:/Add your photos yourself/}).check();
   assert.equal(await page.getByLabel('Add bride photo',{exact:true}).count(),0);
-  await page.getByRole('button',{name:/Pay ₹.* and start/}).click();
+  await page.getByRole('button',{name:'Continue with DIY personalisation'}).click();
  }
  await page.getByRole('article',{name:'Opening couple',exact:true}).waitFor();
  if(width===768)await page.waitForFunction(()=>document.querySelector('iframe[title="Personalised invitation"]')?.contentDocument?.body?.dataset.photoCount==='0');

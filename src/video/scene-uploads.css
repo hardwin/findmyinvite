@@ -84,15 +84,22 @@
 .vp-final-scene div { flex:1;min-width:0; }
 .vp-final-scene small { display:block;color:var(--vp-muted); }
 .vp-photo-plans { min-width:0; margin:0; padding:0; border:0; display:grid; gap:.75rem; }
-.vp-photo-plans legend { font-size:1.2rem; font-weight:700; margin-bottom:.8rem; }
-.vp-plan-option { display:grid; grid-template-columns:auto 1fr; align-items:start; column-gap:.65rem; padding:.9rem; border:1px solid #d8cbd2; border-radius:.85rem; background:#fff; cursor:pointer; }
+.vp-photo-plans legend { font-size:1.25rem; font-weight:700; padding:0; margin-bottom:.25rem; }
+.vp-form .vp-plan-intro { margin:0 0 .15rem; }
+.vp-plan-option { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:start; column-gap:.65rem; padding:.9rem; border:1px solid #d8cbd2; border-radius:.85rem; background:#fff; cursor:pointer; }
 .vp-plan-option:has(input:checked) { border-color:#94235f; box-shadow:inset 0 0 0 1px #94235f; }
+.vp-plan-option:has(input:focus-visible) { outline:2px solid #94235f; outline-offset:2px; }
 .vp-plan-option input { margin:.3rem 0 0; accent-color:#94235f; }
-.vp-plan-option small,.vp-photo-plans>small { display:block; color:#63575d; }
+.vp-plan-content { display:grid; gap:.35rem; }
+.vp-plan-heading,.vp-plan-price { display:flex; justify-content:space-between; align-items:baseline; gap:.35rem .75rem; flex-wrap:wrap; }
+.vp-plan-heading strong,.vp-plan-price strong { font-size:1rem; line-height:1.3; }
+.vp-plan-fee { color:#832254; white-space:nowrap; }
+.vp-plan-badge { justify-self:start; border-radius:1rem; padding:.12rem .55rem; background:#e8f4ec; color:#23553a; font-size:.75rem; font-weight:700; }
+.vp-plan-description { color:#63575d; font-size:.875rem; line-height:1.45; }
+.vp-plan-price { margin-top:.25rem; padding-top:.45rem; border-top:1px solid #eee5e9; color:#63575d; font-size:.8rem; }
+.vp-plan-price strong { color:var(--vp-ink); font-variant-numeric:tabular-nums; }
 .vp-plan-change summary { cursor:pointer; color:#832254; }
 .vp-plan-change[open] summary { margin-bottom:.75rem; }
-.vp-plan-price { grid-column:2; }
-.vp-plan-price b { display:block; font-size:.87rem; color:#832254; margin-top:.25rem; }
 .vp-plan-active { font-weight:600; }
 .vp-generated-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(135px,44%),1fr)); gap:.75rem; margin:1rem 0; }
 .vp-generated-grid figure { margin:0; border:1px solid #decfd5; border-radius:.75rem; padding:.5rem; background:white; }
