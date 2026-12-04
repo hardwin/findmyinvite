@@ -46,3 +46,41 @@ test('one approved nine-scene set uses identical DIY and Flare inputs, one predi
  await assert.rejects(workflow.requireApproved(photos),{status:409});assert.ok((await workflow.approve()).approved);
  await workflow.requireApproved(photos);await assert.rejects(workflow.requireApproved({}),{status:409});
 });
+
+test('throttled scenes stay queued without spending a generation attempt and existing drafts can recover',async()=>{
+ const owner=randomUUID(),draft={id:randomUUID()},definition={id:'film-anbil-avan-v1'},master={version:1};
+ const key='persistent/'+owner+'/'+draft.id+'/oneclick.json';
+ const scenes=['couple','bride','groom'].map(slot=>({slot,id:randomUUID()}));
+ const records=new Map([[key,{scenes,approved:false,createdAt:0}]]);
+ const media=s=>'media/'+s.id+'.json';
+ for(const s of scenes)records.set(media(s),{id:s.id,owner,kind:'image',status:'ready',key:s.slot,contentType:'image/png',sceneUpload:{},sceneGeneration:{prompt:'Fixture'}});
+ const store={read:async k=>records.has(k)?{value:records.get(k),etag:records.get(k)}:null,
+  save:async(k,v,{etag})=>{assert.equal(etag,records.get(k));records.set(k,v);},bytes:async()=>Buffer.from('sheet')};
+ let submissions=0;
+ const provider={create:async()=>{if(++submissions===1)throw Object.assign(Error('Busy'),{status:429,retryAfterMs:60000});return {id:'prediction-'+submissions};},
+  get:async()=>({status:'processing'})};
+ const workflow=oneClickService(store,owner,draft,definition,master,provider);
+ const batch=records.get(key),[opening,second,last]=scenes;
+ const putJob=(scene,job)=>{records.set(media(scene),{...records.get(media(scene)),cutoutRequest:job});};
+ putJob(opening,{status:'failed',number:2}); // Older throttled requests did not store their reason.
+ assert.equal((await workflow.status()).scenes[0].retryable,true);
+ await workflow.process(batch,opening.slot);
+ const queued=records.get(media(opening)).cutoutRequest;
+ assert.equal(queued.status,'queued');assert.equal(queued.number,2);assert.ok(queued.retryAt>Date.now()+59000);
+ await workflow.process(batch);assert.equal(submissions,1);
+ assert.deepEqual((await workflow.status()).scenes.map(s=>s.state),['queued','queued','queued']);
+ putJob(opening,{...queued,retryAt:0});
+ await workflow.process(batch);assert.equal(submissions,4);
+ await workflow.process(batch);assert.equal(submissions,4);
+ await assert.rejects(workflow.keepOriginal(opening.slot),{status:409});
+ putJob(opening,{status:'failed',number:3,id:'prediction-2',reason:'generation'});
+ records.set(media(second),{...records.get(media(second)),cutoutKey:'finished'});
+ putJob(last,{status:'failed',number:2,id:'prediction-4',reason:'image-quality'});
+ assert.deepEqual((await workflow.status()).scenes.map(s=>[s.state,s.retryable]),[['failed',false],['ready',false],['failed',false]]);
+ await workflow.keepOriginal(opening.slot);await assert.rejects(workflow.approve(),{status:409});
+ await workflow.keepOriginal(last.slot);assert.ok((await workflow.approve()).approved);
+ const photos={[second.slot]:{id:second.id,mode:'cutout'}};
+ await workflow.requireApproved(photos);
+ await assert.rejects(workflow.requireApproved({...photos,[last.slot]:{id:last.id,mode:'cutout'}}),{status:409});
+ assert.equal(submissions,4);
+});

@@ -124,13 +124,17 @@ export default async function handler(req,res){const store=videoStore(),service=
    res.setHeader('X-Scene-Prompt',encodeURIComponent(spec.prompt));return res.end(bytes);
   }
   if(action==='oneclick-status')return respond(res,200,await workflow.status());
+  if(action==='oneclick-original')return respond(res,200,await workflow.keepOriginal(b.slot));
   if(action==='oneclick-approve')return respond(res,200,await workflow.approve());
   if(['oneclick-start','oneclick-resume','oneclick-retry'].includes(action)){
    await rate(req,'scene-generation:'+user.id,90,3600);
    const batch=action==='oneclick-start'?await workflow.begin():(await workflow.read())?.value;
    if(!batch)throw new HttpError(409,'Start scene creation first.');
    if(action==='oneclick-retry'&&!batch.scenes.some(s=>s.slot===b.slot))throw new HttpError(400,'Choose a scene to retry.');
-   if(!batch.approved)waitUntil(workflow.process(batch,action==='oneclick-retry'?b.slot:undefined).catch(()=>console.warn('Scene batch needs a status check.')));
+   if(!batch.approved){
+    if(action==='oneclick-retry')await workflow.process(batch,b.slot);
+    else waitUntil(workflow.process(batch,undefined,{waitForQueue:action==='oneclick-start'}).catch(()=>console.warn('Scene batch needs a status check.')));
+   }
    return respond(res,202,await workflow.status());
   }
   throw new HttpError(404,'Unknown scene action.');

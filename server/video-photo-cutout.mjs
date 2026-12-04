@@ -13,10 +13,11 @@ export async function photoCutout(store,media,{start=false,retryFailed=true,sour
  if(!m||m.owner!==media.owner||m.kind!=='image'||m.status!=='ready')throw new HttpError(400,'Choose a saved photo.');
  if(m.cutoutKey)return {ready:true};
  let job=m.cutoutRequest;
- if(!job||job.status==='failed'){
+ if(job?.status==='queued'&&(!start||Date.now()<job.retryAt))return {ready:false,retryAt:job.retryAt};
+ if(!job||job.status==='failed'||job.status==='queued'){
   if(!start||job?.status==='failed'&&!retryFailed)return {ready:false,started:!!job,failed:job?.status==='failed'};
-  if(m.sceneGeneration&&job?.number>=2)return {ready:false,failed:true};
-  job={attempt:randomUUID(),number:(job?.number||0)+1,status:'submitting',local:!!m.sceneUpload&&!m.sceneGeneration,since:Date.now()};
+  if(m.sceneGeneration&&job?.status==='failed'&&!canRetryScene(job))return {ready:false,failed:true};
+  job={attempt:randomUUID(),number:(job?.number||0)+1,status:'submitting',local:!!m.sceneUpload&&!m.sceneGeneration,since:Date.now(),...(job?.throttles?{throttles:job.throttles}:{})};
   try{await store.save(recordKey,{...m,cutoutRequest:job},{etag:row.etag});}catch{return {ready:false};}
   let submitting=false;
   try{
@@ -32,9 +33,19 @@ export async function photoCutout(store,media,{start=false,retryFailed=true,sour
    const prediction=createPrediction?await createPrediction(image,hook):m.sceneGeneration?await provider.create({input_images:[image],prompt:m.sceneGeneration.prompt,quality:'low',complexity:'low',aspect_ratio:'auto',background:'transparent',output_format:'png',number_of_images:1},hook,false):await provider.removeBackground(image,hook);
    await setPrediction(store,recordKey,job.attempt,prediction.id);
   }catch(error){
+   if(m.sceneGeneration&&submitting&&error.status===429){
+    const current=await store.read(recordKey);
+    const throttles=(job.throttles||0)+1;
+    const delay=Math.max(error.retryAfterMs||0,Math.min(120000,12000*2**Math.min(throttles-1,4)));
+    const retryAt=Date.now()+delay;
+    if(current?.value.cutoutRequest?.attempt===job.attempt&&!current.value.cutoutRequest.id){
+     await store.save(recordKey,{...current.value,cutoutRequest:{...job,status:'queued',retryAt,throttles,number:job.number-1}},{etag:current.etag});
+    }
+    return {ready:false,retryAt};
+   }
    if(!submitting||error.status===429||error.status===422||error.code==='CHARACTER_QUALITY'||error.providerStatus&&error.providerStatus<500){
     const current=await store.read(recordKey);
-    if(current?.value.cutoutRequest?.attempt===job.attempt)await store.save(recordKey,{...current.value,cutoutRequest:{...job,status:'failed'}},{etag:current.etag});
+    if(current?.value.cutoutRequest?.attempt===job.attempt)await store.save(recordKey,{...current.value,cutoutRequest:{...job,status:'failed',reason:'submission'}},{etag:current.etag});
     throw error;
    }
   }
@@ -51,11 +62,11 @@ export async function photoCutout(store,media,{start=false,retryFailed=true,sour
   return {ready:false};
  }
  if(!job.id){
-  if(Date.now()-job.since>15000){const recent=await provider.recent(),match=recent.results?.find(p=>p.webhook===callback(m.id,job.attempt));if(match)await setPrediction(store,recordKey,job.attempt,match.id);else if(Date.now()-job.since>300000){await store.save(recordKey,{...m,cutoutRequest:{...job,status:'failed'}},{etag:row.etag});return {ready:false,failed:true};}}
+  if(Date.now()-job.since>15000){const recent=await provider.recent(),match=recent.results?.find(p=>p.webhook===callback(m.id,job.attempt));if(match)await setPrediction(store,recordKey,job.attempt,match.id);else if(Date.now()-job.since>300000){await store.save(recordKey,{...m,cutoutRequest:{...job,status:'failed',reason:'unconfirmed'}},{etag:row.etag});return {ready:false,failed:true};}}
   return {ready:false};
  }
  const result=await provider.get(job.id);
- if(['failed','canceled'].includes(result.status)){await store.save(recordKey,{...m,cutoutRequest:{...job,status:'failed'}},{etag:row.etag});return {ready:false,failed:true};}
+ if(['failed','canceled'].includes(result.status)){await store.save(recordKey,{...m,cutoutRequest:{...job,status:'failed',reason:'generation'}},{etag:row.etag});return {ready:false,failed:true};}
  const url=Array.isArray(result.output)?result.output[0]:result.output;if(result.status!=='succeeded'||typeof url!=='string')return {ready:false};
  let png=await provider.output(url);
  try{
@@ -70,11 +81,15 @@ export async function photoCutout(store,media,{start=false,retryFailed=true,sour
  }catch(error){
   if(error.status===422||error.code==='CHARACTER_QUALITY'){
    const latest=await store.read(recordKey);
-   if(!latest.value.cutoutKey&&latest.value.cutoutRequest?.attempt===job.attempt)await store.save(recordKey,{...latest.value,cutoutRequest:{...job,status:'failed'}},{etag:latest.etag});
+   if(!latest.value.cutoutKey&&latest.value.cutoutRequest?.attempt===job.attempt)await store.save(recordKey,{...latest.value,cutoutRequest:{...job,status:'failed',reason:'image-quality'}},{etag:latest.etag});
    return {ready:false,failed:true};
   }
   throw error;
  }
+}
+export function canRetryScene(job){
+ // Older rejected submissions spent a retry before a prediction ID was issued.
+ return (job.number||0)<2||job.number===2&&!job.id&&!job.reason;
 }
 export async function requireTransparentScene(bytes){
  if(!await transparentSubject(bytes))throw new HttpError(422,'This picture has a solid background. Ask ChatGPT for a transparent PNG and upload that file.');

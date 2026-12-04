@@ -42,7 +42,7 @@ try{for(const width of (benchmark?[390]:[390,768,375,430,320,360])){
  let plan=generated?'oneclick':original?'original':'diy';
  let releaseOrder;
  const orderGate=width===375?new Promise(resolve=>{releaseOrder=resolve;}):undefined;
- let generationStarted=false,approved=false,releaseImages=false;
+ let generationStarted=false,approved=false,releaseImages=false,retried=false,keptOriginal=false;
  const results=def.photoSlots.map(s=>({slot:s.slot,id:randomUUID()}));
  const refBytes=new Map(),refIDs=new Set();
  const bride=await sharp({create:{width:80,height:90,channels:3,background:'#ff0000'}}).png().toBuffer();
@@ -131,8 +131,14 @@ try{for(const width of (benchmark?[390]:[390,768,375,430,320,360])){
    if(action?.startsWith('oneclick-')){
     assert.ok(plan==='oneclick'&&paid);calls.push(action);
     if(action==='oneclick-start')generationStarted=true;
+    if(action==='oneclick-retry'){assert.equal(body.slot,results[0].slot);retried=true;}
+    if(action==='oneclick-original'){assert.equal(body.slot,results[2].slot);keptOriginal=true;}
     if(action==='oneclick-approve'){assert.ok(releaseImages);approved=true;}
-    return reply({started:generationStarted,approved,scenes:generationStarted?results.map(s=>({...s,state:releaseImages?'ready':'processing'})):[]});
+    return reply({started:generationStarted,approved,scenes:generationStarted?results.map((s,i)=>{
+     if(i===0&&!retried)return {...s,state:'failed',retryable:true};
+     if(i===2)return {...s,state:keptOriginal?'original':'failed',retryable:false,reason:'image-quality'};
+     return {...s,state:i===1||releaseImages?'ready':'queued'};
+    }):[]});
    }
    if(action==='scene-sheet'){
     assert.ok(paid);
@@ -253,17 +259,30 @@ try{for(const width of (benchmark?[390]:[390,768,375,430,320,360])){
    await page.getByRole('button',{name:'Continue',exact:true}).click();
    await page.getByRole('button',{name:'Create my illustrations'}).click();
    const nextScene=footer.getByRole('button',{name:'Next scene'});
-   await nextScene.waitFor();assert.ok(await nextScene.isDisabled());releaseImages=true;await page.reload();
+   await nextScene.waitFor();assert.ok(await nextScene.isEnabled());
+   await page.getByText('1 of 9 ready',{exact:true}).waitFor();
+   await page.getByRole('button',{name:'View a ready illustration'}).tap();
+   await page.getByRole('img',{name:def.photoSlots[1].label+' personalised illustration',exact:true}).waitFor();
+   await footer.getByRole('button',{name:'Previous'}).tap();
+   await page.getByRole('button',{name:'Retry this illustration'}).tap();
+   await page.getByText('In the queue',{exact:true}).waitFor();await nextScene.tap();await nextScene.tap();
+   await page.getByRole('button',{name:'Use original for this scene'}).tap();
+   await page.getByText('Original illustration selected for this scene.').waitFor();
+   await footer.getByRole('button',{name:'Previous'}).tap();await footer.getByRole('button',{name:'Previous'}).tap();
+   releaseImages=true;reloading=true;await page.reload();
+   await page.getByRole('article',{name:def.photoSlots[0].label,exact:true}).waitFor();reloading=false;
    for(const scene of def.photoSlots.slice(0,-1)){
     await page.getByRole('article',{name:scene.label,exact:true}).waitFor();
     assert.equal(await page.locator('.vp-scene-upload').count(),1);
+    if(scene.slot!==results[2].slot)await page.getByRole('img',{name:scene.label+' personalised illustration',exact:true}).evaluate(img=>img.decode());
     await nextScene.click();
    }
    await footer.getByRole('button',{name:'Approve illustrations'}).click();await page.locator('#video-confirm').waitFor();
    assert.ok(approved);assert.equal(calls.includes('render'),false);
    await page.locator('#video-confirm').check();await page.getByRole('button',{name:'Create my video'}).click();
    await page.getByRole('button',{name:'Download HD MP4',exact:true}).first().waitFor();
-   assert.deepEqual(Object.keys(record.payload.content.photos).sort(),results.map(s=>s.slot).sort());
+   assert.deepEqual(Object.keys(record.payload.content.photos).sort(),results.filter((_,i)=>i!==2).map(s=>s.slot).sort());
+   assert.equal(record.payload.sceneChecks[results[2].slot],'studio');
    assert.equal(calls.filter(v=>v==='oneclick-start').length,1);
   }
   assert.equal(calls.filter(v=>v==='payment-order').length,1);assert.deepEqual(errors,[]);

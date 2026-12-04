@@ -42,7 +42,13 @@ export function replicateProvider(env=process.env){
  async function request(path,{method='GET',body,wait=false}={}){
   if(!env.REPLICATE_API_TOKEN)throw new HttpError(503,'Character preparation is not configured.');
   const r=await fetch('https://api.replicate.com/v1/'+path,{method,headers:{Authorization:'Bearer '+env.REPLICATE_API_TOKEN,'Content-Type':'application/json',...(wait?{Prefer:'wait=60'}:{})},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(wait?75000:45000)});
-  if(!r.ok){const detail=await r.json().catch(()=>({}));const e=new HttpError(r.status===429?429:503,'Character preparation is temporarily unavailable. Please retry.');e.providerStatus=r.status;e.providerDiagnostic=JSON.stringify(detail.detail||detail.error||detail.title||'').replace(/data:[^\s"]+/g,'[image]').slice(0,1200);console.error('Replicate request rejected',r.status,e.providerDiagnostic);throw e;}return r.json();
+  if(!r.ok){const detail=await r.json().catch(()=>({}));const e=new HttpError(r.status===429?429:503,'Character preparation is temporarily unavailable. Please retry.');e.providerStatus=r.status;e.providerDiagnostic=JSON.stringify(detail.detail||detail.error||detail.title||'').replace(/data:[^\s"]+/g,'[image]').slice(0,1200);
+   if(r.status===429){
+    const header=r.headers.get('retry-after');
+    const seconds=Number(header||detail.retry_after)||((Date.parse(header)-Date.now())/1000);
+    if(Number.isFinite(seconds)&&seconds>0)e.retryAfterMs=Math.ceil(seconds*1000);
+   }
+   console.error('Replicate request rejected',r.status,e.providerDiagnostic);throw e;}return r.json();
  }
  return {
   removeBackground:(image,webhook)=>request('predictions',{method:'POST',wait:false,body:{version:BACKGROUND_MODEL_VERSION,input:{image,format:'png',background_type:'rgba'},...(webhook?{webhook,webhook_events_filter:['completed']}: {})}}),

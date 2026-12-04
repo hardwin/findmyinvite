@@ -481,8 +481,8 @@ function VideoEditor(){
   {switchingPlan&&<p role="status">Switching photo option…</p>}
   {activePlan==='oneclick'&&photoAccess&&<OneClickPhotos key={invitationId} invitationId={invitationId} templateId={templateId} footer={sceneFooter} index={sceneIndex} onIndex={setSceneIndex} samples={Object.fromEntries(photoSlots.map(s=>[s.slot,uploadReference(definition,s.slot,master)]))} labels={Object.fromEntries(photoSlots.map(s=>[s.slot,s.label]))}
    roles={[...new Set<string>(photoSlots.flatMap(scene=>sceneRoles(definition,scene)))]} references={references} saveReference={saveReference} save={saveDraft} onApproved={async scenes=>{
-    const photos=Object.fromEntries(scenes.map(s=>[s.slot,{id:s.id,mode:'cutout' as const,confirmed:true}]));
-    const checks=Object.fromEntries(scenes.map(s=>[s.slot,s.id])),nextContent={...content,photos};
+    const photos=Object.fromEntries(scenes.filter(s=>s.state==='ready').map(s=>[s.slot,{id:s.id,mode:'cutout' as const,confirmed:true}]));
+    const checks=Object.fromEntries(scenes.map(s=>[s.slot,s.state==='original'?'studio':s.id])),nextContent={...content,photos};
     const rest=Object.fromEntries(Object.entries(pending).filter(([slot])=>slot==='__music'));
     const next={...payloadRef.current,oneClickApproved:true,content:nextContent,pending:Object.fromEntries(Object.entries(payloadRef.current.pending).filter(([slot])=>slot==='__music')),sceneChecks:checks,formStepId:VIDEO_FORM.steps[step+1].id,step:legacyVideoStep(VIDEO_FORM.steps[step+1].id)};
     payloadRef.current=next;draft.update(next,true);setContent(nextContent);setOneClickApproved(true);setSceneChecks(checks);setPending(rest);setTouched(true);await draft.flush();move(step+1);

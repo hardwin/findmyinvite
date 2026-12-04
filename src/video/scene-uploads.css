@@ -34,6 +34,9 @@ body.di-site .vp-editor-shell .vp-photo-step-select select { width:7.25rem; heig
 .vp-image-choices figure { margin:0; min-width:0; }
 .vp-choice-art { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; height:clamp(88px,24dvh,180px); background:#f7f0e8; border-radius:8px; overflow:hidden; text-align:center; font-size:.8rem; color:#746757; }
 .vp-choice-art img { width:100%; height:100%; object-fit:contain; }
+.vp-scene-status { display:grid; justify-items:center; gap:6px; padding:6px; }
+.vp-scene-status svg { width:22px; height:22px; }
+.vp-oneclick .vp-scene-actions p { margin:4px 0 6px; }
 .vp-choice-art>svg { width:28px; height:28px; }
 .vp-image-choices figcaption { display:flex; align-items:center; justify-content:center; gap:4px; padding-top:4px; font-size:.8rem; color:#63545b; }
 .vp-selected-image .vp-choice-art { outline:2px solid #9b2866; outline-offset:-2px; }

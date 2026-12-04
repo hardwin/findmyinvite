@@ -12,9 +12,9 @@ export function SceneNavigation({target,previous,next,label,busy,canContinue}:Na
   <button type="button" className="vp-primary" disabled={!canContinue||busy} onClick={next}>{label}<ChevronRight size={17}/></button>
  </div>,target);
 }
-export function SceneProgress({index,count,personalised}:{index:number;count:number;personalised:number}){
+export function SceneProgress({index,count,personalised,ready=false}:{index:number;count:number;personalised:number;ready?:boolean}){
  return <div className="vp-scene-count">
-  <div><span>Scene {index+1} of {count}</span><span>{personalised} personalised</span></div>
+  <div><span>Scene {index+1} of {count}</span><span>{ready?personalised+' of '+count+' ready':personalised+' personalised'}</span></div>
   <progress aria-label="Scene position" max={count} value={index+1}/>
  </div>;
 }

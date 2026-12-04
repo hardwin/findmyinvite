@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {HttpError} from './core.mjs';
 import {uploadScenes} from '../shared/scene-uploads.mjs';
 import {hash} from './video-personalise-store.mjs';
-import {photoCutout} from './video-photo-cutout.mjs';
+import {canRetryScene,photoCutout} from './video-photo-cutout.mjs';
 import {sceneSheet,sheetSpec} from './video-scene-sheet.mjs';
 
 export function oneClickService(store,owner,draft,definition,master,provider){
@@ -23,43 +23,77 @@ export function oneClickService(store,owner,draft,definition,master,provider){
  }
  async function processScene(scene,retry){
   const mediaKey='media/'+scene.id+'.json';
-  let m=(await store.read(mediaKey))?.value;
-  if(!m){
-   const bytes=await sceneSheet(store,owner,draft.id,scene),path=base+scene.id+'/sheet.png';
+  const existing=await store.read(mediaKey);
+  let m=existing?.value;
+  if(m?.status==='preparation-failed'&&!retry)return;
+  if(!m||m.status==='preparation-failed'){
+   const write=existing?{etag:existing.etag}:{create:true};
+   let bytes;
+   const path=base+scene.id+'/sheet.png';
+   try{bytes=await sceneSheet(store,owner,draft.id,scene);}
+   catch(error){
+    await store.save(mediaKey,{id:scene.id,owner,invitationId:draft.id,kind:'image',status:'preparation-failed' },write);
+    throw error;
+   }
    try{await store.putBytes(path,bytes,'image/png');}catch(error){if(hash(await store.bytes(path))!==hash(bytes))throw error;}
    m={id:scene.id,owner,invitationId:draft.id,key:path,durable:true,kind:'image',status:'ready',contentType:'image/png',bytes:bytes.length,sha256:hash(bytes),
     sceneUpload:{templateId:definition.id,masterVersion:master.version,slot:scene.slot},sceneGeneration:{prompt:scene.prompt}};
-   try{await store.save(mediaKey,m,{create:true});}catch(error){const winner=await store.read(mediaKey);if(!winner)throw error;m=winner.value;}
+   try{await store.save(mediaKey,m,write);}catch(error){const winner=await store.read(mediaKey);if(winner?.value.status!=='ready')throw error;m=winner.value;}
   }
-  if(!m.cutoutKey)await photoCutout(store,m,{start:true,retryFailed:retry,provider});
+  if(!m.cutoutKey)return photoCutout(store,m,{start:true,retryFailed:retry,provider});
  }
- async function process(batch,retrySlot){
+ async function process(batch,retrySlot,{waitForQueue=false}={}){
   const work=batch.scenes.filter(s=>!retrySlot||s.slot===retrySlot);
   if(!work.length)throw new HttpError(400,'Unknown scene.');
-  for(let i=0;i<work.length;i+=2){
-   const results=await Promise.allSettled(work.slice(i,i+2).map(s=>processScene(s,s.slot===retrySlot)));
-   for(const r of results)if(r.status==='rejected')console.warn('Scene preparation will need another check:',r.reason?.status||r.reason?.name);
+  const deadline=Date.now()+210000;
+  for(const scene of work){
+   if(scene.original)continue;
+   try{
+    let result=await processScene(scene,scene.slot===retrySlot);
+    while(result?.retryAt){
+     if(!waitForQueue||result.retryAt>deadline||Date.now()>=deadline)return;
+     await new Promise(resolve=>setTimeout(resolve,Math.max(0,result.retryAt-Date.now())));
+     result=await processScene(scene,false);
+    }
+   }catch(error){
+    if(retrySlot)throw error;
+    console.warn('Scene preparation will need another check:',error.status||error.name);
+   }
   }
  }
  async function status(row){
   row??=await read();if(!row)return {started:false,approved:false,scenes:[]};
   const scenes=await Promise.all(row.value.scenes.map(async s=>{
+   if(s.original)return {slot:s.slot,id:s.id,state:'original',retryable:false};
    const m=(await store.read('media/'+s.id+'.json'))?.value;
-   const delayed=!m&&Date.now()-row.value.createdAt>120000;
-   const state=m?.cutoutKey?'ready':m?.cutoutRequest?.status==='failed'?'failed':delayed?'failed':'processing';
-   return {slot:s.slot,id:s.id,state,retryable:delayed||state==='failed'&&m.cutoutRequest.number<2};
+   const job=m?.cutoutRequest,preparationFailed=m?.status==='preparation-failed';
+   const item={slot:s.slot,id:s.id,retryable:false};
+   if(m?.cutoutKey)return {...item,state:'ready'};
+   if(preparationFailed)return {...item,state:'failed',reason:'preparation',retryable:true};
+   if(job?.status==='failed')return {...item,state:'failed',reason:job.reason||(job.id?'generation':'unconfirmed'),retryable:canRetryScene(job)};
+   return {...item,state:!job||job.status==='queued'?'queued':'processing'};
   }));
   return {started:true,approved:row.value.approved,scenes};
  }
+ async function keepOriginal(slot){
+  const row=await read(),scene=row?.value.scenes.find(s=>s.slot===slot);
+  if(!scene)throw new HttpError(404,'Scene unavailable.');
+  if(scene.original)return status(row);
+  if(row.value.approved||(await status(row)).scenes.find(s=>s.slot===slot)?.state!=='failed')throw new HttpError(409,'Check the latest illustration before choosing the original.');
+  const batch={...row.value,scenes:row.value.scenes.map(s=>s===scene?{...s,original:true}:s)};
+  await store.save(key,batch,{etag:row.etag});
+  return status({value:batch});
+ }
  async function approve(){
   const row=await read(),result=await status(row);
-  if(!result.started||result.scenes.some(s=>s.state!=='ready'))throw new HttpError(409,'Wait for every scene image before approving.');
+  if(!result.started||result.scenes.some(s=>!['original','ready'].includes(s.state)))throw new HttpError(409,'Review each illustration or choose its original before approving.');
   if(!row.value.approved){try{await store.save(key,{...row.value,approved:true},{etag:row.etag});}catch(e){if(!(await read())?.value.approved)throw e;}}
   return {...result,approved:true};
  }
  async function requireApproved(photos){
   const row=await read();
-  if(!row?.value.approved||Object.keys(photos||{}).length!==row.value.scenes.length||row.value.scenes.some(s=>photos?.[s.slot]?.id!==s.id||photos[s.slot].mode!=='cutout'))throw new HttpError(409,'Approve the scene images before creating your video.');
+  const selected=row?.value.scenes.filter(s=>!s.original)||[];
+  if(!row?.value.approved||Object.keys(photos||{}).length!==selected.length||selected.some(s=>photos?.[s.slot]?.id!==s.id||photos[s.slot].mode!=='cutout'))throw new HttpError(409,'Approve the scene images before creating your video.');
  }
- return {read,begin,process,status,approve,requireApproved};
+ return {read,begin,process,status,keepOriginal,approve,requireApproved};
 }
