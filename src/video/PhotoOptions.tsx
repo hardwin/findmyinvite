@@ -4,7 +4,7 @@ import {photoQuote,paidPhotoPlan,type PhotoPlan,type VideoPurchase} from './chec
 
 export const photoOptions:{id:PhotoPlan;label:string;description:string;action:string}[]=[
  {id:'original',label:'Keep original photos',description:'Use the template images.',action:'Continue with original photos'},
- {id:'diy',label:'Add your photos yourself',description:'Create images in ChatGPT and upload them.',action:'Continue with DIY personalisation'},
+ {id:'diy',label:'Personalise with ChatGPT',description:'Create images in ChatGPT and upload them.',action:'Continue with ChatGPT'},
  {id:'oneclick',label:'Let AI personalise for you',description:'Upload your photos once. Review the scenes we create.',action:'Continue with AI personalisation'}
 ];
 type Props={templateId:string;plan:PhotoPlan|null;purchase:VideoPurchase|null;busy:boolean;access:boolean;onSelect:(plan:PhotoPlan)=>void};
@@ -25,6 +25,6 @@ export function PhotoOptions({templateId,plan,purchase,busy,access,onSelect}:Pro
    </label>;
   })}
  </fieldset>;
- if(access&&selected)return <details className="vp-plan-change"><summary>{selected.label} · Change option</summary>{choices}</details>;
+ if(access&&selected)return <details className="vp-plan-change"><summary>Change photo option</summary>{choices}</details>;
  return choices;
 }

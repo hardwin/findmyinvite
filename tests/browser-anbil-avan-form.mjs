@@ -184,7 +184,7 @@ try{for(const width of (benchmark?[390]:[390,768,375,430,320,360])){
  await page.goto('https://shop.test/video-personalise?template='+def.id+'&draft='+invitation+(assisted?'&assist=1':''));
  const footer=page.locator('.vp-form-footer');
  if(promo){
-  await page.getByRole('radio',{name:generated?/Let AI personalise for you/:/Add your photos yourself/}).check();
+  await page.getByRole('radio',{name:generated?/Let AI personalise for you/:/Personalise with ChatGPT/}).check();
   const button=footer.getByRole('button',{name:/Continue with/});
   await button.waitFor();
   const bounds=await button.boundingBox();assert.ok(bounds.y>=0&&bounds.y+bounds.height<=568);
@@ -225,10 +225,16 @@ try{for(const width of (benchmark?[390]:[390,768,375,430,320,360])){
     const [chooser]=await Promise.all([page.waitForEvent('filechooser'),page.getByLabel('Add '+role+' photo',{exact:true}).tap()]);
     await chooser.setFiles({name:role+'.png',mimeType:'image/png',buffer:bytes});
    }
-   await page.getByRole('button',{name:'Create all scene images'}).click();
-   const approve=page.getByRole('button',{name:'Approve scene images and continue'});await approve.waitFor();
-   assert.ok(await approve.isDisabled());releaseImages=true;await page.reload();
-   await approve.click();await page.locator('#video-confirm').waitFor();
+   await page.getByRole('button',{name:'Continue',exact:true}).click();
+   await page.getByRole('button',{name:'Create my illustrations'}).click();
+   const nextScene=footer.getByRole('button',{name:'Next scene'});
+   await nextScene.waitFor();assert.ok(await nextScene.isDisabled());releaseImages=true;await page.reload();
+   for(const scene of def.photoSlots.slice(0,-1)){
+    await page.getByRole('article',{name:scene.label,exact:true}).waitFor();
+    assert.equal(await page.locator('.vp-scene-upload').count(),1);
+    await nextScene.click();
+   }
+   await footer.getByRole('button',{name:'Approve illustrations'}).click();await page.locator('#video-confirm').waitFor();
    assert.ok(approved);assert.equal(calls.includes('render'),false);
    await page.locator('#video-confirm').check();await page.getByRole('button',{name:'Create my video'}).click();
    await page.getByRole('button',{name:'Download HD MP4',exact:true}).first().waitFor();
@@ -239,17 +245,28 @@ try{for(const width of (benchmark?[390]:[390,768,375,430,320,360])){
   console.log((original?'Original artwork':'One-click payment, resume and approval')+' passed');await context.close();continue;
  }
  if(!assisted&&!legacy){
-  await page.getByRole('radio',{name:/Add your photos yourself/}).check();
+  await page.getByRole('radio',{name:/Personalise with ChatGPT/}).check();
   assert.equal(await page.getByLabel('Add bride photo',{exact:true}).count(),0);
-  await footer.getByRole('button',{name:'Continue with DIY personalisation'}).tap();
+  await footer.getByRole('button',{name:'Continue with ChatGPT'}).tap();
  }
- await page.getByRole('article',{name:'Opening couple',exact:true}).waitFor();
+ if(legacy)await page.getByRole('article',{name:'Opening couple',exact:true}).waitFor();
+ else{
+  await page.getByLabel(assisted?'Add groom photo':'Add bride photo',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('article',{name:'Opening couple',exact:true}).count(),0);
+  const header=await page.locator('.vp-photos-header').boundingBox();
+  assert.ok(header.height<=(assisted?85:55),'Photos header height '+header.height);
+  if(process.env.FMI_MOBILE_SCREENSHOT&&width===390)await page.screenshot({path:process.env.FMI_MOBILE_SCREENSHOT.replace(/\.png$/,'-photos.png')});
+ }
  if(width===768)await page.waitForFunction(()=>document.querySelector('iframe[title="Personalised invitation"]')?.contentDocument?.body?.dataset.photoCount==='0');
  if(benchmark){
+  if(!legacy){
+   for(const [role,bytes] of [['bride',bride],['groom',groom]])await page.getByLabel('Add '+role+' photo',{exact:true}).setInputFiles({name:role+'.png',mimeType:'image/png',buffer:bytes});
+   await page.getByRole('button',{name:'Continue',exact:true}).click();
+  }
   const waits=[];
   for(const [i,scene] of def.photoSlots.entries()){
    const card=page.getByRole('article',{name:scene.label,exact:true});await card.waitFor();
-   await card.getByRole('button',{name:'My photo',exact:true}).click();
+   if(legacy)await card.getByRole('button',{name:'My photo',exact:true}).click();
    if(i)await delay(12000); // Time in ChatGPT before returning with the next image.
    const artwork=sharp('public'+uploadReference(def,scene.slot));
    const bytes=await (benchmarkAlpha?artwork:artwork.flatten({background:'#faf9f7'}).resize(720,900,{fit:'inside'})).png().toBuffer();
@@ -261,7 +278,7 @@ try{for(const width of (benchmark?[390]:[390,768,375,430,320,360])){
    }
    if(i<def.photoSlots.length-1){
     const next=page.getByRole('article',{name:def.photoSlots[i+1].label,exact:true});
-    await next.waitFor();await next.getByRole('button',{name:'My photo',exact:true}).click({trial:true});
+    await next.waitFor();if(legacy)await next.getByRole('button',{name:'My photo',exact:true}).click({trial:true});
    }else await page.locator('#video-confirm').waitFor({timeout:45000});
    waits.push(Math.round(performance.now()-began));
   }
@@ -273,12 +290,16 @@ try{for(const width of (benchmark?[390]:[390,768,375,430,320,360])){
   const path=join(fixtureDir,role+'.png');await writeFile(path,role==='bride'?bride:groom);
   try{
    await picker.setFiles(path);
-   if(role==='bride')await page.getByRole('img',{name:'Bride reference',exact:true}).waitFor();
-   else await page.getByRole('button',{name:'Reference photos saved'}).waitFor();
+   if(role==='bride')await page.getByRole('img',{name:'Bride photo',exact:true}).waitFor();
+   else await page.getByRole('img',{name:'Groom photo',exact:true}).waitFor();
   }catch(cause){throw Error('Reference upload: '+await page.locator('.vp-reference-setup').innerText()+'; reserved '+refIDs.size+', available '+refBytes.size+'; bytes '+[...refBytes.values()].map(v=>v.bytes?.length??v.length??'unavailable')+'; draft roles '+Object.keys(record.payload.references)+'; calls '+calls+'; '+errors.join(', '),{cause});}
   finally{await unlink(path);}
  }
- await page.getByRole('button',{name:'Reference photos saved'}).waitFor();
+ const photos=page.getByRole('region',{name:'Your photos'});
+ await photos.getByRole('button',{name:'Continue',exact:true}).click();
+ await photos.getByRole('button',{name:/Photos added.*Edit/}).tap();
+ await photos.getByRole('img',{name:'Groom photo',exact:true}).waitFor();
+ await photos.getByRole('button',{name:'Continue',exact:true}).tap();
  assert.ok(record.payload.references.bride.id&&record.payload.references.groom.id);
  let nav=page.getByRole('navigation',{name:'Personalization steps'});
  for(const [index,scene] of def.photoSlots.entries()){
@@ -291,40 +312,52 @@ try{for(const width of (benchmark?[390]:[390,768,375,430,320,360])){
   }
   const card=page.getByRole('article',{name:scene.label,exact:true});
   await card.waitFor();assert.equal(await page.locator('.vp-scene-upload').count(),1);
-  if(index===2&&width===390){
-   assert.equal(await card.getByRole('button',{name:'Our drawing'}).getAttribute('aria-pressed'),'true');
-   await card.getByRole('button',{name:'Next',exact:true}).click();await page.getByRole('article',{name:def.photoSlots[index+1].label,exact:true}).waitFor();continue;
+  if(index===1&&width===390){
+   await page.getByRole('group',{name:'Scene navigation'}).getByRole('button',{name:'Previous'}).tap();
+   const previous=page.getByRole('article',{name:def.photoSlots[0].label,exact:true});await previous.waitFor();
+   await previous.locator('.vp-selected-image').waitFor();
+   await page.getByRole('group',{name:'Scene navigation'}).getByRole('button',{name:'Next scene'}).tap();
+   await card.waitFor();
   }
-  if(index!==0)await card.getByRole('button',{name:'My photo',exact:true}).click();
-  const tiles=await card.locator('.vp-image-choices button').evaluateAll(nodes=>nodes.map(x=>x.getBoundingClientRect().toJSON()));
+  if(index===2&&width===390){
+   await card.getByRole('button',{name:'Keep original & skip',exact:true}).tap();await page.getByRole('article',{name:def.photoSlots[index+1].label,exact:true}).waitFor();continue;
+  }
+  assert.equal(await card.getByText((width===390&&index>2?index-1:index)+' personalised',{exact:true}).count(),1);
+  const tiles=await card.locator('.vp-image-choices figure').evaluateAll(nodes=>nodes.map(x=>x.getBoundingClientRect().toJSON()));
   assert.equal(tiles[0].top,tiles[1].top);assert.ok(tiles[1].right<=width);
   const preview=page.locator('.vp-preview');if(width===390)assert.equal(await preview.isVisible(),false);
-  const create=card.getByRole('button',{name:'Create image',exact:true});
+  const create=card.getByRole('button',{name:'Create with ChatGPT',exact:true});
+  const sheet=page.getByRole('dialog',{name:'Create your illustration'});
+  const open=sheet.getByRole('button',{name:'Open ChatGPT',exact:true});
+  assert.ok(!await sheet.isVisible());await create.tap();await sheet.waitFor();
   if(index===0){
-   await page.evaluate(()=>{window.cancelShare=true;});await create.tap();
+   if(process.env.FMI_MOBILE_SCREENSHOT&&width===390){
+    await open.waitFor();await page.screenshot({path:process.env.FMI_MOBILE_SCREENSHOT.replace(/\.png$/,'-instructions.png')});
+   }
+   await page.evaluate(()=>{window.cancelShare=true;});await open.tap();
    assert.equal(await card.getByLabel('Scene prompt').isVisible(),false);
    await page.evaluate(()=>{window.cancelShare=false;});
   }
-  await create.tap();
+  await open.tap();
   const shared=await page.waitForFunction(slot=>window.shared?.name===slot+'-chatgpt.png'&&window.shared,scene.slot).then(handle=>handle.jsonValue());
   assert.equal(shared.type,'image/png');assert.ok(shared.text.includes(scene.label));
   assert.match(shared.text,/face direction in the Style sample/);
   assert.match(shared.text,/Style sample alone for every garment and accessory/);
   const roles=sceneRoles(def,scene);assert.equal(shared.pixels.length,roles.length);
   roles.forEach((role,i)=>assert.ok(shared.pixels[i][role==='bride'?0:2]>245&&shared.pixels[i][role==='bride'?2:0]<10,'Incorrect reference for '+scene.slot));
-  await page.evaluate(()=>{window.noShare=true;});await create.tap();
-  assert.equal(await card.getByRole('link',{name:'ChatGPT',exact:true}).getAttribute('href'),'https://chatgpt.com/');
-  assert.equal(await card.getByRole('link',{name:'Save scene sheet'}).getAttribute('download'),shared.name);
-  await card.getByRole('button',{name:'Copy ChatGPT prompt'}).tap();
+  await page.evaluate(()=>{window.noShare=true;});await create.tap();await open.tap();
+  assert.equal(await sheet.getByRole('link',{name:'ChatGPT',exact:true}).getAttribute('href'),'https://chatgpt.com/');
+  assert.equal(await sheet.getByRole('link',{name:'Save prepared request'}).getAttribute('download'),shared.name);
+  await sheet.getByRole('button',{name:'Copy ChatGPT prompt'}).tap();
   assert.equal(await page.evaluate(()=>window.copied),shared.text);
   if(index===0){
    await page.evaluate(()=>{window.denyCopy=true;});
-   await card.getByRole('button',{name:'Copy ChatGPT prompt'}).tap();
-   await card.getByText('Select and copy the prompt below.').waitFor();
+   await sheet.getByRole('button',{name:'Copy ChatGPT prompt'}).tap();
+   await sheet.getByText('Select and copy the prompt below.').waitFor();
    assert.equal(await card.getByLabel('Scene prompt').inputValue(),shared.text);
   }
   await page.evaluate(()=>{window.noShare=false;window.denyCopy=false;});
-  await card.getByText('Other ways to open in ChatGPT').tap();
+  await sheet.getByRole('button',{name:'Close instructions'}).tap();
   if(process.env.FMI_MOBILE_SCREENSHOT&&width===390&&index===0){
    await card.locator('.vp-choice-art img').first().evaluate(img=>img.decode());
    await page.locator('.vp-form-body').evaluate(el=>{el.scrollTop=0;});
@@ -336,12 +369,12 @@ try{for(const width of (benchmark?[390]:[390,768,375,430,320,360])){
 
   }
   {
-   assert.equal(await card.getByRole('button',{name:'Next',exact:true}).count(),0);
+   assert.ok(await page.getByRole('group',{name:'Scene navigation'}).getByRole('button',{name:index===def.photoSlots.length-1?'Review invitation':'Next scene'}).isDisabled());
    if(index===0){
-    await nav.getByRole('button',{name:/Review & download/}).click();
+    await nav.getByRole('combobox',{name:'Invitation step'}).selectOption('review');
     await page.getByRole('button',{name:'Continue scene choices',exact:true}).click();await card.waitFor();
    }
-   const [picker]=await Promise.all([page.waitForEvent('filechooser'),card.getByLabel('Add picture from ChatGPT',{exact:true}).tap()]);
+   const [picker]=await Promise.all([page.waitForEvent('filechooser'),card.getByLabel('Upload created image',{exact:true}).tap()]);
    await picker.setFiles(uploadFile);
   }
   if(index===4&&!assisted){await card.getByRole('button',{name:'Retry upload'}).click();}

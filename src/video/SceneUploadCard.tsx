@@ -1,8 +1,9 @@
 import './scene-uploads.css';
 import {Check,UserRound,UsersRound} from 'lucide-react';
-import {useRef,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {SceneFilePicker} from './SceneFilePicker';
 import {SceneChatGPT} from './SceneChatGPT';
+import {SceneNavigation,SceneProgress} from './SceneNavigation';
 import type {Portraits} from './SceneReferences';
 import {videoCustomerMessage} from '../../shared/video-customer-message.mjs';
 import {TransferProgress} from './TransferProgress';
@@ -10,64 +11,46 @@ import {TransferProgress} from './TransferProgress';
 type Props={
  sheetUrl:string; slot:string; label:string; index:number; count:number; reference?:string; prompt:string;
  roles:string[]; portraits:Portraits; onEditReferences:()=>void;
- selected?:{id:string;mode:string}; selectedURL?:string; subject:string; checkedId?:string;
- pending?:{id:string;url:string;localId?:string}; busy:boolean; uploadError?:string; onClearError:()=>void;
+ selected?:{id:string;mode:string}; selectedURL?:string; checkedId?:string;
+ pending?:{id:string;url:string;localId?:string}; busy:boolean; uploadError?:string;
  cutoutError?:string; onRetryCutout:()=>void; uploading:boolean; savedPhotoError:boolean; onReloadPhoto:()=>void;
  onUpload:(file:File)=>Promise<void>; onRetryUpload:()=>Promise<void>;
- onPick:(personal:boolean)=>void; onBack:()=>void; onNext:(choice?:'studio')=>Promise<void>;
+ footer:HTMLElement|null; personalised:number; onBack:()=>void; onNext:(choice?:'studio')=>Promise<void>;
 };
 export function SceneUploadCard(p:Props){
- const [message,setMessage]=useState(''),[guideOpen,setGuideOpen]=useState(false);
- const lock=useRef(false);
+ const [message,setMessage]=useState(''),[requested,setRequested]=useState(false);
  const [saving,setSaving]=useState(false);
- const personal=p.checkedId==='choosing-studio'?false:!!p.pending||!!p.selected||p.checkedId==='choosing-upload';
- const hasUpload=personal&&!!(p.pending||p.selected||p.uploading||p.uploadError);
- const displayed=p.pending?p.pending.url:p.selectedURL;
- const uploadFailed=!!p.uploadError||!!p.pending&&!p.pending.id&&!p.uploading;
- async function next(){
-  if(p.busy||lock.current)return;
-  lock.current=true;setSaving(true);
-  try{await p.onNext(personal?undefined:'studio');}
+ const lock=useRef(false),title=useRef<HTMLHeadingElement>(null);
+ useEffect(()=>{title.current?.focus({preventScroll:true});title.current?.closest('.vp-form-body')?.scrollTo({top:0});},[p.slot]);
+ const hasImage=!!(p.pending?.id||p.selected);
+ const displayed=p.pending?.url||p.selectedURL;
+ const failed=!!p.uploadError||!!p.pending&&!p.pending.id&&!p.uploading;
+ const busy=p.busy||saving;
+ async function next(original:boolean){
+  if(busy||lock.current)return;
+  lock.current=true;setSaving(true);setMessage('');
+  try{await p.onNext(original?'studio':undefined);}
   catch{setMessage('Couldn’t save this scene. Please try again.');}
   finally{lock.current=false;setSaving(false);}
  }
- const Icon=p.subject.includes(' and ')?UsersRound:UserRound;
- function pick(next:boolean){
-  if(next===personal||saving)return;
-  setMessage('');p.onClearError();p.onPick(next);
- }
- const artwork=<div className="vp-image-choices" role="group" aria-label={'Choose artwork for '+p.label}>
-   <button type="button" aria-pressed={!personal} disabled={p.busy} onClick={()=>pick(false)}>
-    <span className="vp-choice-art">{p.reference?<img src={p.reference} alt={p.label+' template artwork'}/>:<Icon aria-hidden="true"/>}</span>
-    <span>Our drawing</span>{!personal&&<Check className="vp-pick-check" aria-hidden="true"/>}
-   </button>
-   <button type="button" aria-pressed={personal} disabled={p.busy} onClick={()=>pick(true)}>
-    <span className="vp-choice-art vp-personal-art">{displayed?<img src={displayed} alt={p.label+' personal image'}/>:<Icon aria-hidden="true"/>}</span>
-    <span>My photo</span>{personal&&<Check className="vp-pick-check" aria-hidden="true"/>}
-   </button>
-  </div>;
- const canCreate=p.roles.length>0&&p.roles.every(role=>!!p.portraits[role]);
- const instructions=<SceneChatGPT sheetUrl={p.sheetUrl} slot={p.slot} roles={p.roles} portraits={p.portraits} sample={p.reference} prompt={p.prompt} onEdit={p.onEditReferences} onCreate={()=>pick(true)}/>;
- const uploadButton=<SceneFilePicker label={hasUpload?'Replace picture':'Add picture from ChatGPT'} secondary={hasUpload} disabled={p.busy||saving} onPick={file=>{
-  pick(true);setMessage('');void p.onUpload(file);
- }}/>;
- return <article className="vp-scene-upload" aria-label={p.label} aria-busy={saving} inert={saving}>
-  <p className="vp-eyebrow">Scene {p.index+1} of {p.count}</p><h3>{p.label}</h3>
-  {artwork}
-  {hasUpload&&<section className="vp-scene-result" aria-label={'Image status for '+p.label}>
-   {p.uploading?<div role="progressbar" aria-label="Uploading your picture…"><TransferProgress label="Saving your picture…"/></div>:
-    uploadFailed?<><p role="alert">{videoCustomerMessage(p.uploadError,'Your upload didn’t finish.')}</p>{p.pending?.localId&&<button type="button" onClick={()=>void p.onRetryUpload()}>Retry upload</button>}</>:
-    p.cutoutError?<><p role="alert">{p.cutoutError}</p><button type="button" onClick={p.onRetryCutout}>Retry picture preparation</button></>:
-    p.pending?.id?<div role="status"><TransferProgress label="Preparing your picture…"/></div>:
-    p.savedPhotoError&&!p.selectedURL?<button type="button" onClick={p.onReloadPhoto}>Reload picture</button>:
-    <p className="vp-review-status"><Check size={18} aria-hidden="true"/>Picture saved</p>}
-  </section>}
-  {(personal||canCreate)&&(hasUpload?<details className="vp-upload-guide" onToggle={e=>setGuideOpen(e.currentTarget.open)}><summary>Upload instructions</summary>{guideOpen&&instructions}</details>:instructions)}
-  <div className="vp-scene-tools">
-   {!p.uploading&&uploadButton}
-   {p.index>0&&<button type="button" disabled={p.busy} onClick={p.onBack}>Previous scene</button>}
-   {(!personal||p.selected||p.pending?.id)&&<button type="button" className="vp-primary" disabled={p.busy} onClick={()=>void next()}>{saving?'Saving…':'Next'}</button>}
+ const Icon=p.roles.length>1?UsersRound:UserRound;
+ return <article className="vp-scene-upload" aria-label={p.label} aria-busy={saving}>
+  <SceneProgress index={p.index} count={p.count} personalised={p.personalised}/>
+  <h3 ref={title} tabIndex={-1}>{p.label}</h3>
+  <div className="vp-image-choices">
+   <figure><div className="vp-choice-art">{p.reference?<img src={p.reference} alt={p.label+' original illustration'}/>:<Icon aria-hidden="true"/>}</div><figcaption>Original</figcaption></figure>
+   <figure className={hasImage?'vp-selected-image':''}><div className="vp-choice-art">{displayed?<img src={displayed} alt={p.label+' personalised illustration'}/>:<><Icon aria-hidden="true"/><span>Your illustration</span></>}</div><figcaption>{hasImage&&<Check size={15}/>}Personalised</figcaption></figure>
+  </div>
+  {p.uploading?<div role="progressbar" aria-label="Uploading your picture…"><TransferProgress label="Saving your illustration…"/></div>:
+   failed?<div role="alert">{videoCustomerMessage(p.uploadError,'Your upload didn’t finish.')} {p.pending?.localId&&<button type="button" disabled={busy} onClick={()=>void p.onRetryUpload()}>Retry upload</button>}</div>:
+   p.cutoutError?<div role="alert">{p.cutoutError} <button type="button" onClick={p.onRetryCutout}>Retry illustration</button></div>:
+   p.savedPhotoError&&p.selected&&!displayed?<button type="button" onClick={p.onReloadPhoto}>Reload illustration</button>:null}
+  <div className="vp-scene-actions">
+   <SceneChatGPT sheetUrl={p.sheetUrl} slot={p.slot} roles={p.roles} portraits={p.portraits} sample={p.reference} prompt={p.prompt} onEdit={p.onEditReferences} onCreate={()=>setRequested(true)} secondary={requested||hasImage} disabled={busy}/>
+   <SceneFilePicker label={hasImage?'Replace illustration':'Upload created image'} secondary={!requested||hasImage} disabled={busy} onPick={file=>{setMessage('');void p.onUpload(file);}}/>
+   <button type="button" className="vp-skip-scene" disabled={busy} onClick={()=>void next(true)}>Keep original &amp; skip</button>
   </div>
   {message&&<p role="alert">{message}</p>}
+  <SceneNavigation target={p.footer} previous={p.index>0?p.onBack:p.onEditReferences} busy={busy} canContinue={hasImage||p.checkedId==='studio'} label={p.index+1===p.count?'Review invitation':'Next scene'} next={()=>void next(!hasImage)}/>
  </article>;
 }

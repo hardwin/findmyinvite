@@ -2,9 +2,10 @@ import {useEffect,useState} from 'react';
 import {videoRequest} from './request';
 import {privateVideoFile} from './private-file';
 import {SceneReferences,type SceneReferencesMap} from './SceneReferences';
+import {SceneNavigation,SceneProgress} from './SceneNavigation';
 type Scene={slot:string;id:string;state:'processing'|'ready'|'failed';retryable:boolean};
 type Status={started:boolean;approved:boolean;scenes:Scene[]};
-type Props={invitationId:string;templateId:string;roles:string[];labels:Record<string,string>;references:SceneReferencesMap;saveReference:(role:string,file:File)=>Promise<void>;save:()=>Promise<void>;onApproved:(scenes:Scene[])=>Promise<void>};
+type Props={invitationId:string;templateId:string;roles:string[];labels:Record<string,string>;samples:Record<string,string|undefined>;footer:HTMLElement|null;index:number;onIndex:(index:number)=>void;references:SceneReferencesMap;saveReference:(role:string,file:File)=>Promise<void>;save:()=>Promise<void>;onApproved:(scenes:Scene[])=>Promise<void>};
 function Preview({id,label,onLoad}:{id:string;label:string;onLoad:(id:string)=>void}){
  const [url,setUrl]=useState(''),[error,setError]=useState(false),[retry,setRetry]=useState(0);
  useEffect(()=>{let active=true,object='';setError(false);
@@ -15,7 +16,9 @@ function Preview({id,label,onLoad}:{id:string;label:string;onLoad:(id:string)=>v
 }
 export function OneClickPhotos(p:Props){
  const [batch,setBatch]=useState<Status>(),[busy,setBusy]=useState(false),[error,setError]=useState(''),[reload,setReload]=useState(0);
- const [seen,setSeen]=useState<Record<string,boolean>>({});
+ const reviewKey='fmi-video-reviewed:'+p.invitationId;
+ const [seen,setSeen]=useState<Record<string,boolean>>(()=>{try{return JSON.parse(localStorage.getItem(reviewKey)||'{}')||{};}catch{return {};}});
+ useEffect(()=>{try{localStorage.setItem(reviewKey,JSON.stringify(seen));}catch{}},[reviewKey,seen]);
  const args={invitationId:p.invitationId,templateId:p.templateId};
  const endpoint='/api/video-personalise?action=oneclick-';
  useEffect(()=>{let active=true,timer:ReturnType<typeof setTimeout>,checks=0;
@@ -40,13 +43,25 @@ export function OneClickPhotos(p:Props){
    if(action==='approve')await p.onApproved(next.scenes);else setReload(n=>n+1);
   }catch(e){setError((e as Error).message);}finally{setBusy(false);}
  }
- return <section className="vp-oneclick"><h3>One-click image creation</h3>
-  {!batch?<p role="status">Checking saved images…</p>:!batch.started?<SceneReferences roles={p.roles} references={p.references} onSave={p.saveReference}>{portraits=><button type="button" className="vp-primary" disabled={busy||p.roles.some(r=>!portraits[r])} onClick={()=>void act('start')}>Create all scene images</button>}</SceneReferences>:
-   <><p>Review each illustration before creating your video.</p><div className="vp-generated-grid">{batch.scenes.map(s=><figure key={s.id}>
-    {s.state==='ready'?<Preview id={s.id} label={p.labels[s.slot]} onLoad={id=>setSeen(prev=>prev[id]?prev:{...prev,[id]:true})}/>:<p role="status">{s.state==='failed'?'Image needs attention':'Creating image…'}</p>}
-    <figcaption>{p.labels[s.slot]}</figcaption>{s.retryable&&<button type="button" disabled={busy} onClick={()=>void act('retry',s.slot)}>Retry this image</button>}
-    {s.state==='failed'&&!s.retryable&&<small>Contact support with your order for help with this scene.</small>}
-   </figure>)}</div><button type="button" className="vp-primary" disabled={busy||batch.scenes.some(s=>s.state!=='ready'||!seen[s.id])} onClick={()=>void act('approve')}>{batch.approved?'Continue with approved images':'Approve scene images and continue'}</button></>}
+ const scenes=batch?.scenes||[],index=Math.min(p.index,Math.max(0,scenes.length-1)),scene=scenes[index];
+ const remaining=scenes.findIndex(s=>s.state!=='ready'||!seen[s.id]);
+ const last=index===scenes.length-1;
+ return <section className="vp-oneclick">
+  {!batch?<p role="status">Loading your illustrations…</p>:!batch.started?<SceneReferences count={Object.keys(p.labels).length} roles={p.roles} references={p.references} onSave={p.saveReference}>{portraits=><button type="button" className="vp-primary" disabled={busy||p.roles.some(r=>!portraits[r])} onClick={()=>void act('start')}>Create my illustrations</button>}</SceneReferences>:scene&&
+   <article className="vp-scene-upload" aria-label={p.labels[scene.slot]}>
+    <SceneProgress index={index} count={scenes.length} personalised={scenes.filter(s=>s.state==='ready').length}/>
+    <h3>{p.labels[scene.slot]}</h3>
+    <div className="vp-image-choices">
+     {p.samples[scene.slot]&&<figure><div className="vp-choice-art"><img alt={p.labels[scene.slot]+' original illustration'} src={p.samples[scene.slot]}/></div><figcaption>Original</figcaption></figure>}
+     <figure><div className="vp-choice-art">{scene.state==='ready'?<Preview key={scene.id} id={scene.id} label={p.labels[scene.slot]+' personalised illustration'} onLoad={id=>setSeen(prev=>prev[id]?prev:{...prev,[id]:true})}/>:<span role="status">{scene.state==='failed'?'Image needs attention':'Creating your illustration…'}</span>}</div><figcaption>Personalised</figcaption></figure>
+    </div>
+    {scene.retryable&&<button type="button" disabled={busy} onClick={()=>void act('retry',scene.slot)}>Retry this illustration</button>}
+    {scene.state==='failed'&&!scene.retryable&&<p>Contact support with your order for help with this scene.</p>}
+    <SceneNavigation target={p.footer} previous={index>0?()=>p.onIndex(index-1):undefined} busy={busy}
+     label={!last?'Next scene':remaining>=0&&remaining!==index?'Review remaining scenes':'Approve illustrations'}
+     canContinue={scene.state==='ready'&&!!seen[scene.id]}
+     next={()=>{if(!last)p.onIndex(index+1);else if(remaining>=0)p.onIndex(remaining);else void act('approve');}}/>
+   </article>}
   {error&&<p role="alert">{error}</p>}
  </section>;
 }

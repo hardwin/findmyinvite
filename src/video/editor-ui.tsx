@@ -59,13 +59,13 @@ export function useComfortableFieldFocus(){
   return()=>{clearTimeout(timer);cancelAnimationFrame(raf);if(body)body.style.paddingBottom='';document.removeEventListener('focusin',schedule);document.removeEventListener('focusout',schedule);visualViewport?.removeEventListener('resize',schedule);window.removeEventListener('resize',schedule);};
  },[]);
 }
-export function ActionBar({view,action,back,working,hidden,onHeight,children}:{view:EditorViewport;action:EditorAction;back:()=>void;working:boolean;hidden:boolean;onHeight:(height:number)=>void;children?:ReactNode}){
+export function ActionBar({view,action,back,working,hidden,onHeight,children,sceneFooter}:{view:EditorViewport;action:EditorAction;back:()=>void;working:boolean;hidden:boolean;onHeight:(height:number)=>void;children?:ReactNode;sceneFooter?:(node:HTMLDivElement|null)=>void}){
  const ref=useRef<HTMLElement>(null);
  useEffect(()=>{if(!ref.current)return;const observer=new ResizeObserver(()=>onHeight(Math.ceil(ref.current!.getBoundingClientRect().height)));observer.observe(ref.current);return()=>observer.disconnect();},[onHeight]);
  useEffect(()=>{document.documentElement.style.setProperty('--vp-visible-bottom',Math.max(0,innerHeight-view.top-view.height)+'px');return()=>{document.documentElement.style.removeProperty('--vp-visible-bottom');};},[view.top,view.height]);
- return <footer ref={ref} className="vp-form-footer" inert={hidden} aria-hidden={hidden||undefined}>
+ return <footer ref={ref} className={sceneFooter?'vp-form-footer vp-photo-footer':'vp-form-footer'} inert={hidden} aria-hidden={hidden||undefined}>
   {children}
   {!working&&action.disabled&&action.reason&&<p id="vp-action-reason" className="vp-action-reason">{action.reason}</p>}
-  <div className="vp-action-buttons"><button type="button" onPointerDown={e=>e.preventDefault()} onClick={back}>Back</button>{!working&&<button type="button" className="vp-primary" aria-describedby={action.disabled?'vp-action-reason':undefined} disabled={action.disabled} onPointerDown={e=>e.preventDefault()} onClick={()=>void action.run()}>{action.label}</button>}</div>
+  {sceneFooter?<div ref={sceneFooter} className="vp-scene-nav-slot"/>:<div className="vp-action-buttons"><button type="button" onPointerDown={e=>e.preventDefault()} onClick={back}>Back</button>{!working&&<button type="button" className="vp-primary" aria-describedby={action.disabled?'vp-action-reason':undefined} disabled={action.disabled} onPointerDown={e=>e.preventDefault()} onClick={()=>void action.run()}>{action.label}</button>}</div>}
  </footer>;
 }
