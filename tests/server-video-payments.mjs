@@ -208,9 +208,28 @@ test('a valid promo covers the full selected photo plan including GST, once per 
   if(plan!=='original')assert.equal((await f.service.requirePlan(owner,id,tid,plan)).status,'complimentary');
   const other=plan==='oneclick'?'diy':'oneclick';
   await assert.rejects(f.service.requirePlan(owner,id,tid,other),{status:402});
-  await assert.rejects(f.service.promo(owner,id,tid,code,other),{status:409});
+  const switched=await f.service.switchPromoPlan(owner,id,tid,other);
+  assert.equal(switched.photoPlan,other);
+  assert.equal(switched.amount,videoQuote(tid,BLACK_FRIDAY_END,other).totalPaise);
+  assert.equal(switched.discount,switched.amount);
+  assert.equal((await f.service.requirePlan(owner,id,tid,other)).status,'complimentary');
+  assert.deepEqual(await f.service.switchPromoPlan(owner,id,tid,other),switched);
+  assert.deepEqual(await f.service.status(owner,id,tid),switched);
+  assert.equal(f.rows.get(id).promo_sha256,promoDigest(code));
+  await assert.rejects(f.service.switchPromoPlan('another-owner',id,tid,'diy'),{status:404});
+  assert.equal((await f.service.promo(owner,id,tid,code,'diy')).photoPlan,'diy');
   assert.equal(f.created.length+f.calls.length,0);
  }
+});
+test('only a redeemed promo can transfer personalisation without payment',async()=>{
+ const f=fixture(),id=randomUUID();
+ await assert.rejects(f.service.switchPromoPlan(owner,id,template,'oneclick'),{status:409});
+ const order=await f.service.order(owner,id,template,'diy');
+ await assert.rejects(f.service.switchPromoPlan(owner,id,template,'oneclick'),{status:409});
+ await f.service.verify(owner,id,template,f.response(f.captured(order,{amount:order.amount})));
+ await assert.rejects(f.service.switchPromoPlan(owner,id,template,'oneclick'),{status:409});
+ await assert.rejects(f.service.requirePlan(owner,id,template,'oneclick'),{status:402});
+ assert.equal(f.created.length,1);
 });
 test('applying a promo after switching from an unpaid checkout discounts the chosen option',async()=>{
  const f=fixture(),id=randomUUID();

@@ -18,6 +18,7 @@ export function photoQuote(templateId:string,plan:PhotoPlan,purchase:VideoPurcha
 const API='/api/video-personalise?action=payment-';
 export function videoPurchase(invitationId:string,templateId:string){return templateApi<VideoPurchase>(API+'status&invitationId='+encodeURIComponent(invitationId)+'&templateId='+encodeURIComponent(templateId));}
 export function applyVideoPromo(invitationId:string,templateId:string,code:string,photoPlan:PhotoPlan){return templateApi<VideoPurchase>(API+'promo',{invitationId,templateId,code,photoPlan});}
+export function switchVideoPromoPlan(invitationId:string,templateId:string,photoPlan:PhotoPlan){return templateApi<VideoPurchase>(API+'photo-plan',{invitationId,templateId,photoPlan});}
 export async function checkoutVideo(invitationId:string,templateId:string,photoPlan:PhotoPlan='original'){
  const analytics=analyticsContext();
  const order=await templateApi<VideoPurchase&{keyId:string;orderId:string}>(API+'order',{invitationId,templateId,photoPlan,analytics});

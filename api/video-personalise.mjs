@@ -86,7 +86,7 @@ export default async function handler(req,res){const store=videoStore(),service=
   }
   return respond(res,200,{templateId:order.template_id,step,job});
  }
- if(['payment-status','payment-order','payment-verify','payment-promo'].includes(action)){
+ if(['payment-status','payment-order','payment-verify','payment-promo','payment-photo-plan'].includes(action)){
   method(req,action==='payment-status'?['GET']:['POST']);
   const b=action==='payment-status'?Object.fromEntries(q):await bodyJson(req,4000),templateId=b.templateId||DEFAULT_VIDEO_ID;
   await requireVideoVisibility(req,templateId,b.invitationId,{user});
@@ -95,12 +95,13 @@ export default async function handler(req,res){const store=videoStore(),service=
   const draft=await draftService({store}).get(user.id,b.invitationId,{optional:true});
   const plan=b.photoPlan||draft?.payload?.photoPlan||'original';
   if(!Object.hasOwn(PHOTO_FEES,plan))throw new HttpError(400,'Choose a photo option.');
-  if(['payment-order','payment-promo'].includes(action)){
+  if(['payment-order','payment-promo','payment-photo-plan'].includes(action)){
    const payload=draft?.payload,definition=videoDefinition(templateId,isVersionedVideo(templateId)?videoNewOrSavedVersion(templateId,payload):undefined);
    if(!draft||draft.template_id!==templateId)throw new HttpError(409,'Save the invitation before checkout.');
    if(PHOTO_FEES[plan]&&!uploadScenes(definition).length)throw new HttpError(400,'This photo option needs a template with editable scenes.');
   }
   const payments=videoPaymentService(),args=[user.id,b.invitationId,templateId];
+  if(action==='payment-photo-plan')return respond(res,200,await payments.switchPromoPlan(...args,plan));
   const result=action==='payment-status'?await payments.status(...args):action==='payment-order'?await payments.order(...args,plan):action==='payment-promo'?await payments.promo(...args,b.code,plan):await payments.verify(...args,b);
   if(b.analytics)waitUntil(recordVideoCheckout(req,action,result,b.analytics,templateId).catch(()=>console.warn('Video checkout reporting could not be saved.')));
   return respond(res,200,result);

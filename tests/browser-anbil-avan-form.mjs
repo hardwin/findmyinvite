@@ -39,6 +39,7 @@ const fixtureDir=await mkdtemp(join(tmpdir(),'fmi-scene-')),uploadFile=join(fixt
 await writeFile(uploadFile,png);
 try{for(const width of (benchmark?[390]:[390,768,375,430,320,360])){
  const promo=width===320||width===360,assisted=width===768,generated=width===375||width===320,original=width===430;
+ let plan=generated?'oneclick':original?'original':'diy';
  let releaseOrder;
  const orderGate=width===375?new Promise(resolve=>{releaseOrder=resolve;}):undefined;
  let generationStarted=false,approved=false,releaseImages=false;
@@ -128,7 +129,7 @@ try{for(const width of (benchmark?[390]:[390,768,375,430,320,360])){
   if(u.pathname==='/api/video-characters'){calls.push('generation');throw Error('Unexpected character generation route');}
   if(u.pathname==='/api/video-personalise'){
    if(action?.startsWith('oneclick-')){
-    assert.ok(generated&&paid);calls.push(action);
+    assert.ok(plan==='oneclick'&&paid);calls.push(action);
     if(action==='oneclick-start')generationStarted=true;
     if(action==='oneclick-approve'){assert.ok(releaseImages);approved=true;}
     return reply({started:generationStarted,approved,scenes:generationStarted?results.map(s=>({...s,state:releaseImages?'ready':'processing'})):[]});
@@ -163,7 +164,9 @@ try{for(const width of (benchmark?[390]:[390,768,375,430,320,360])){
    if(action==='local-upload'){const id=u.searchParams.get('id');if(refIDs.has(id))assert.ok(refBytes.get(id)?.bytes.length);else{calls.push('upload');if(holdFirst)await uploadGate;}return reply({ready:true});}
    if(action?.startsWith('payment-')){
     calls.push(action);
-    const plan=generated?'oneclick':original?'original':'diy';
+    if(action==='payment-photo-plan'){
+     assert.ok(promo&&paid);assert.ok(['diy','oneclick'].includes(body.photoPlan));plan=body.photoPlan;
+    }
     if(action==='payment-status'&&width===375&&!paid)return route.abort('timedout');
     if(action==='payment-order'){assert.equal(body.photoPlan,plan);await orderGate;}
     if(action==='payment-promo'){
@@ -197,6 +200,28 @@ try{for(const width of (benchmark?[390]:[390,768,375,430,320,360])){
   assert.equal(calls.filter(action=>action==='payment-promo').length,2);
   assert.equal(calls.includes('payment-order'),false);
   await page.reload();await page.getByLabel('Add bride photo',{exact:true}).waitFor();
+  if(width===360){
+   for(const [role,bytes] of [['bride',bride],['groom',groom]]){
+    await page.getByLabel('Add '+role+' photo',{exact:true}).setInputFiles({name:role+'.png',mimeType:'image/png',buffer:bytes});
+    await page.getByRole('img',{name:role[0].toUpperCase()+role.slice(1)+' photo',exact:true}).waitFor();
+   }
+   await page.getByRole('button',{name:'Continue',exact:true}).tap();
+   const savedReferences=structuredClone(record.payload.references);
+   await page.getByText('Change photo option',{exact:true}).tap();
+   assert.deepEqual(await page.locator('.vp-plan-price strong').allTextContents(),['₹0','₹0','₹0']);
+   await page.getByRole('radio',{name:/Let AI personalise for you/}).tap();
+   await page.getByRole('button',{name:'Create my illustrations'}).waitFor();
+   await page.waitForFunction(()=>!document.querySelector('.vp-plan-change input:disabled'));
+   assert.equal(record.payload.photoPlan,'oneclick');
+   await page.reload();await page.getByRole('button',{name:'Create my illustrations'}).waitFor();
+   await page.getByText('Change photo option',{exact:true}).tap();
+   await page.getByRole('radio',{name:/Personalise with ChatGPT/}).tap();
+   await page.getByRole('article',{name:'Opening couple',exact:true}).waitFor();
+   assert.deepEqual(record.payload.references,savedReferences);
+   assert.equal(calls.filter(action=>action==='payment-photo-plan').length,2);
+   assert.equal(calls.filter(action=>action==='payment-promo').length,2);
+   assert.ok(!calls.some(action=>['payment-order','payment-verify','oneclick-start','render'].includes(action)));
+  }
   console.log(width+'px '+(generated?'AI':'DIY')+' full promo and resume passed');await context.close();continue;
  }
  if(original||generated){

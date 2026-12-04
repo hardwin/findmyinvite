@@ -10,17 +10,18 @@ export const photoOptions:{id:PhotoPlan;label:string;description:string;action:s
 type Props={templateId:string;plan:PhotoPlan|null;purchase:VideoPurchase|null;busy:boolean;access:boolean;onSelect:(plan:PhotoPlan)=>void};
 export function PhotoOptions({templateId,plan,purchase,busy,access,onSelect}:Props){
  const paid=paidPhotoPlan(purchase);
+ const promo=!!paid&&purchase?.status==='complimentary';
  const selected=photoOptions.find(o=>o.id===plan);
  const choices=<fieldset className="vp-photo-plans"><legend>Personalise with your photos</legend>
   {photoOptions.map(({id,label,description})=>{
    const quote=photoQuote(templateId,id,purchase);
    const fee=PHOTO_FEES[id];
    return <label key={id} className="vp-plan-option">
-    <input type="radio" name="photo-plan" value={id} checked={plan===id} disabled={busy||!!paid&&id!=='original'&&id!==paid} onChange={()=>onSelect(id)}/>
+    <input type="radio" name="photo-plan" value={id} checked={plan===id} disabled={busy||!!paid&&!promo&&id!=='original'&&id!==paid} onChange={()=>onSelect(id)}/>
     <span className="vp-plan-content">
-     <span className="vp-plan-heading"><strong>{label}</strong><b className="vp-plan-fee">{fee?'+'+formatRupees(fee):'Free'}</b></span>
+     <span className="vp-plan-heading"><strong>{label}</strong><b className="vp-plan-fee">{promo?'Promo applied':fee?'+'+formatRupees(fee):'Free'}</b></span>
      <span className="vp-plan-description">{description}</span>
-     <span className="vp-plan-price">{id==='oneclick'&&<span className="vp-plan-badge">Easiest option</span>}<span>Including GST</span><strong>{formatRupees(purchase?.status==='complimentary'&&paid===id?0:quote.amount)}</strong></span>
+     <span className="vp-plan-price">{id==='oneclick'&&<span className="vp-plan-badge">Easiest option</span>}<span>Including GST</span><strong>{formatRupees(promo?0:quote.amount)}</strong></span>
     </span>
    </label>;
   })}

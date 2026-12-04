@@ -129,13 +129,24 @@ export function videoPaymentService({store=videoPaymentStore(),env=process.env,n
   if(!Object.hasOwn(PHOTO_FEES,plan))throw new HttpError(400,'Choose a photo option.');
   let row=await recover(await owned(owner,id,template,true,plan),{beforePromo:true});
   if(row.status==='refunded')throw new HttpError(409,'Contact support for help with this invitation.');
-  if((row.photo_plan||'original')!==plan)row=await switchUnpaidPlan(row,plan);
+  if((row.photo_plan||'original')!==plan){
+   if(row.status==='complimentary'&&PHOTO_FEES[plan])return switchPromoPlan(owner,id,template,plan);
+   row=await switchPhotoPlan(row,plan);
+  }
   if(!unlocked(row))row=await store.patch(row.id,{status:'complimentary',promo_sha256:promoDigest(code),unlocked_at:new Date(now()).toISOString()},checkoutState(row))||await owned(owner,id,template);
   if(!unlocked(row)||(row.photo_plan||'original')!==plan)throw new HttpError(409,'Your checkout changed. Reopen Photos to check the selected option.');
   return publicPurchase(row);
  }
- async function switchUnpaidPlan(row,plan){
-  const canSwitch=row.status==='pending'&&!unlocked(row)||row.status==='free'&&isFreeVideo(row.template_id);
+ async function switchPromoPlan(owner,id,template,plan){
+  if(!Object.hasOwn(PHOTO_FEES,plan)||!PHOTO_FEES[plan])throw new HttpError(400,'Choose a personalisation option.');
+  const row=await owned(owner,id,template);
+  if(row?.status!=='complimentary')throw new HttpError(409,'This invitation does not have a redeemed full discount.');
+  const result=row.photo_plan===plan?row:await switchPhotoPlan(row,plan,{keepPromo:true});
+  if(result.status!=='complimentary'||result.photo_plan!==plan)throw new HttpError(409,'Your payment changed. Reopen Photos to check your option.');
+  return publicPurchase(result);
+ }
+ async function switchPhotoPlan(row,plan,{keepPromo=false}={}){
+  const canSwitch=keepPromo&&row.status==='complimentary'||row.status==='pending'&&!unlocked(row)||row.status==='free'&&isFreeVideo(row.template_id);
   if(!canSwitch)throw new HttpError(409,'This invitation already has a completed purchase. Reopen Photos to use its artwork.');
   if(!row.razorpay_order_id&&row.checkout_token&&Date.parse(row.checkout_started_at)>now()-120000)throw new HttpError(409,'Checkout is opening. Please try again in a moment.');
   const history={...row.photo_checkouts};
@@ -152,7 +163,8 @@ export function videoPaymentService({store=videoPaymentStore(),env=process.env,n
   const next=history[plan]||{photo_plan:plan,total_paise:q.totalPaise,base_paise:q.basePaise,tax_paise:q.taxPaise,tax_bps:q.taxBps,razorpay_order_id:null,checkout_token:null,checkout_started_at:null};
   delete history[plan];
   const free=next.total_paise===0;
-  const updated=await store.patch(row.id,{...next,photo_checkouts:{...history,revision:randomUUID()},status:free?'free':'pending',free_access:free,unlocked_at:free?new Date(now()).toISOString():null},checkoutState(row));
+  const grant=keepPromo?{status:'complimentary',free_access:false,unlocked_at:row.unlocked_at}:{status:free?'free':'pending',free_access:free,unlocked_at:free?new Date(now()).toISOString():null};
+  const updated=await store.patch(row.id,{...next,...grant,photo_checkouts:{...history,revision:randomUUID()}},checkoutState(row));
   if(!updated)throw new HttpError(409,'Your checkout changed. Please try again.');
   return updated;
  }
@@ -161,7 +173,7 @@ export function videoPaymentService({store=videoPaymentStore(),env=process.env,n
   let row=await owned(owner,id,template,true,plan);
   if((row.photo_plan||'original')!==plan){
    if(!row.photo_plan&&unlocked(row)&&plan==='diy')return publicPurchase(row);
-   row=await switchUnpaidPlan(row,plan);
+   row=await switchPhotoPlan(row,plan);
   }
   if((isFreeVideo(template)&&!PHOTO_FEES[plan])||hasFreeAccess(row))return publicPurchase(row,template);
   row=await recover(row);
@@ -208,5 +220,5 @@ export function videoPaymentService({store=videoPaymentStore(),env=process.env,n
   }
   return false;
  }
- return {status,requireAccess,requirePlan,promo,order,verify,settle,webhook};
+ return {status,requireAccess,requirePlan,promo,switchPromoPlan,order,verify,settle,webhook};
 }

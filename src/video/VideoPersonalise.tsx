@@ -40,7 +40,7 @@ import AuthModal from '../AuthModal';
 import type {VideoMasterManifest,VideoPersonalization,VideoRenderJob,CharacterProfile} from './types';
 import {VideoCheckout,VideoPromo} from './VideoCheckout';
 import {useCheckoutPurchase} from './BlackFridayOffer';
-import {checkoutVideo,applyVideoPromo,videoPurchase,paidPhotoPlan,photoQuote,type VideoPurchase,type PhotoPlan} from './checkout';
+import {checkoutVideo,applyVideoPromo,switchVideoPromoPlan,videoPurchase,paidPhotoPlan,photoQuote,type VideoPurchase,type PhotoPlan} from './checkout';
 import {FloatingPreview} from './FloatingPreview';
 import {VIDEO_FORM_VERSION,videoStepId,legacyVideoStep,activeVideoContent,activePending,videoRenderChanged} from '../../shared/video-editor-flow.mjs';
 import './video-personalise.css';
@@ -64,6 +64,8 @@ function VideoEditor(){
  useEffect(()=>{try{localStorage.setItem('fmi-video-preview-hidden',previewHidden?'1':'0');}catch{}if(previewHidden){setPreviewExpanded(false);setPlaying(false);}},[previewHidden]);
  const [photoPromo,setPhotoPromo]=useState('');
  const operationRunning=useRef(false);
+ const [switchingPlan,setSwitchingPlan]=useState<PhotoPlan|null>(null);
+ const purchaseRevision=useRef(0);
  const [sceneFooter,setSceneFooter]=useState<HTMLDivElement|null>(null);
  const [oneClickApproved,setOneClickApproved]=useState(false);
  const [photoPlan,setPhotoPlan]=useState<PhotoPlan|null>(null),[photoError,setPhotoError]=useState('');
@@ -142,7 +144,8 @@ function VideoEditor(){
  useEffect(()=>{if(owner==='guest'||!['characters','review'].includes(VIDEO_FORM.steps[step].id)||!draft.ready||!invitationId)return;
   let active=true,inFlight=false,last=0,attempts=0,timer:ReturnType<typeof setTimeout>;
   const check=async()=>{if(!active||inFlight||document.visibilityState==='hidden'||Date.now()-last<3000)return;inFlight=true;last=Date.now();
-   try{const p=await videoPurchase(invitationId,templateId);if(active){setPurchase(current=>paidPhotoPlan(current)&&!p.unlocked&&p.status==='pending'?current:p);if(!p.unlocked&&attempts++<3)timer=setTimeout(()=>void check(),15000);}}
+   const revision=purchaseRevision.current;
+   try{const p=await videoPurchase(invitationId,templateId);if(active&&revision===purchaseRevision.current){setPurchase(current=>paidPhotoPlan(current)&&!p.unlocked&&p.status==='pending'?current:p);if(!p.unlocked&&attempts++<3)timer=setTimeout(()=>void check(),15000);}}
    catch(e){if(active){if(attempts++<2)timer=setTimeout(()=>void check(),3500);else setError((e as Error).message);}}
    finally{inFlight=false;}
   };
@@ -366,6 +369,21 @@ function VideoEditor(){
    if(advance&&plan==='original')move(step+1);
   });
  }
+ function selectPhotoPlan(plan:PhotoPlan){
+  setError('');setNotice('');setTouched(true);
+  if(purchase?.status!=='complimentary'||!paidPlan||plan==='original'||paidPlan===plan){setPhotoPlan(plan);return;}
+  void run(async()=>{
+   setSwitchingPlan(plan);
+   try{
+    const result=await switchVideoPromoPlan(invitationId,templateId,plan);
+    if(draft.getRecord()?.id!==invitationId)return;
+    purchaseRevision.current++;
+    setPurchase(result);setPhotoPlan(plan);setOneClickApproved(false);
+    const next={...payloadRef.current,photoPlan:plan,personalPhotosEnabled:true,oneClickApproved:false,...(characterProfile?{charactersChoice:'personal'}:{})};
+    payloadRef.current=next;draft.update(next,true);await draft.flush();
+   }finally{setSwitchingPlan(null);}
+  });
+ }
  async function continuePhotoPlan(){
   if(!activePlan)return;
   if(showPhotoPromo&&photoPromo.trim())return applyPromo(photoPromo,true);
@@ -459,7 +477,8 @@ function VideoEditor(){
  {'shared' in current&&current.shared?.map(item=><div className="vp-shared-detail" key={item.step}><div><small>{item.label}</small><p>{item.fields.map(field=>content[field as keyof VideoPersonalization]).filter(Boolean).join(' · ')||'Not entered yet'}</p></div><button type="button" onClick={()=>move(VIDEO_FORM.steps.findIndex(s=>s.id===item.step))}>Edit<span className="vp-sr-only"> {item.label}</span></button></div>)}
 
  {current.id==='characters'&&photoSlots.length>0&&<section className="vp-personal-photos" id="personal-photos">
-  <PhotoOptions templateId={templateId} plan={activePlan} purchase={purchase} busy={busy} access={photoAccess} onSelect={plan=>{setError('');setNotice('');setTouched(true);setPhotoPlan(plan);}}/>
+  <PhotoOptions key={paidPlan} templateId={templateId} plan={switchingPlan||activePlan} purchase={purchase} busy={busy} access={photoAccess} onSelect={selectPhotoPlan}/>
+  {switchingPlan&&<p role="status">Switching photo option…</p>}
   {activePlan==='oneclick'&&photoAccess&&<OneClickPhotos key={invitationId} invitationId={invitationId} templateId={templateId} footer={sceneFooter} index={sceneIndex} onIndex={setSceneIndex} samples={Object.fromEntries(photoSlots.map(s=>[s.slot,uploadReference(definition,s.slot,master)]))} labels={Object.fromEntries(photoSlots.map(s=>[s.slot,s.label]))}
    roles={[...new Set<string>(photoSlots.flatMap(scene=>sceneRoles(definition,scene)))]} references={references} saveReference={saveReference} save={saveDraft} onApproved={async scenes=>{
     const photos=Object.fromEntries(scenes.map(s=>[s.slot,{id:s.id,mode:'cutout' as const,confirmed:true}]));
