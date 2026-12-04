@@ -266,6 +266,8 @@ try{for(const width of (benchmark?[390]:[390,768,375,430])){
   await create.tap();
   const shared=await page.waitForFunction(slot=>window.shared?.name===slot+'-chatgpt.png'&&window.shared,scene.slot).then(handle=>handle.jsonValue());
   assert.equal(shared.type,'image/png');assert.ok(shared.text.includes(scene.label));
+  assert.match(shared.text,/face direction in the Style sample/);
+  assert.match(shared.text,/Style sample alone for every garment and accessory/);
   const roles=sceneRoles(def,scene);assert.equal(shared.pixels.length,roles.length);
   roles.forEach((role,i)=>assert.ok(shared.pixels[i][role==='bride'?0:2]>245&&shared.pixels[i][role==='bride'?2:0]<10,'Incorrect reference for '+scene.slot));
   await page.evaluate(()=>{window.noShare=true;});await create.tap();
@@ -304,9 +306,10 @@ try{for(const width of (benchmark?[390]:[390,768,375,430])){
   if(index===0&&holdFirst){
    await card.getByRole('progressbar',{name:'Uploading your picture…'}).waitFor();
    assert.equal(await page.getByRole('article',{name:def.photoSlots[1].label,exact:true}).isVisible(),false);
+   const saved=page.waitForResponse(response=>response.ok()&&new URL(response.url()).pathname==='/api/drafts'&&response.request().method()==='POST'&&!!response.request().postDataJSON()?.payload?.pending?.openingCouple?.id);
    finishUpload();
+   await saved;
    await page.getByRole('article',{name:def.photoSlots[1].label,exact:true}).waitFor();
-   await page.waitForFunction(()=>document.querySelector('.vp-scene-save')?.textContent.includes('Saved to your account'));
    assert.ok(record.payload.pending.openingCouple.id);
    holdFirst=false;
   }

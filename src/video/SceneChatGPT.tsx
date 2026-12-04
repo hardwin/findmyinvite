@@ -59,7 +59,7 @@ export function SceneChatGPT({sheetUrl,slot,roles,portraits,sample,prompt,onEdit
    {/Instagram/i.test(navigator.userAgent)&&<p>For file downloads, use Instagram’s menu to open this invitation in Safari or Chrome. Sign in with the same account to resume.</p>}
    {ready?<><a className="vp-sample-link" download={ready.file.name} href={ready.url}>Save scene sheet</a>
     <p>Start a new chat in <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT</a>, attach the saved sheet and send “Create the illustration described below the photos.”</p></>:
-    <p>Open <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT</a> and attach your {roles.join(' and ')} {roles.length===1?'photo':'photos'}{sample&&<> and the <a href={sample} target="_blank" rel="noopener noreferrer" download>style sample</a></>}.</p>}
+    <p>Open <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT</a> and attach your {roles.join(' and ')} {roles.length===1?'photo':'photos'}{sample&&<> first, then the <a href={sample} target="_blank" rel="noopener noreferrer" download>style sample</a> last</>}.</p>}
    <button type="button" onClick={()=>void copyPrompt()}>Copy ChatGPT prompt</button>
    {copy&&<p role="status">{copy}</p>}
    <textarea ref={field} aria-label="Scene prompt" readOnly rows={3} value={ready?.prompt||prompt} onFocus={e=>e.currentTarget.select()}/>

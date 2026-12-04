@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import sharp from 'sharp';
 import {videoDefinition} from '../shared/video-personalization.mjs';
-import {uploadReference} from '../shared/scene-uploads.mjs';
+import {sceneUploadPrompt,uploadReference} from '../shared/scene-uploads.mjs';
 import {oneClickService} from '../server/video-one-click.mjs';
 import {sceneSheet,sheetSpec} from '../server/video-scene-sheet.mjs';
 import {finishSceneCallback} from '../server/video-photo-cutout.mjs';
@@ -35,6 +35,8 @@ test('one approved nine-scene set uses identical DIY and Flare inputs, one predi
  for(const [id,{input,hook}] of jobs){
   const item=batch.scenes.find(s=>s.id===hook.searchParams.get('id')),scene=definition.photoSlots.find(s=>s.slot===item.slot);
   const spec=sheetSpec(definition,scene,master,draft.payload);
+  assert.equal(input.prompt,sceneUploadPrompt(definition,scene,true,draft.payload.content));
+  assert.ok(input.prompt.includes(definition.characterProfile.poses.find(p=>p.slot===scene.slot).direction));
   assert.equal(input.prompt,spec.prompt);
   assert.deepEqual(Buffer.from(input.input_images[0].split(',')[1],'base64'),await sceneSheet(store,owner,draft.id,spec));
   await finishSceneCallback(store,item.id,hook.searchParams.get('attempt'),id,provider);

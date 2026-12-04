@@ -1,3 +1,12 @@
+export const likenessTraits='facial features, skin tone, natural build and proportions, hairline, hair texture and facial hair';
+
+export function sceneStyleDirection(sample){
+ return [
+  `Match each person's pose and face direction in ${sample}: the same head turn, tilt, chin angle, expression and direction of gaze. Keep the same screen positions and eye contact without mirroring the scene. Rotate the customer's features into that view, even when their photo faces the camera.`,
+  `Use ${sample} alone for every garment and accessory. Match the cut, fabric, colours, shoes, jewellery, earrings, glasses and flowers or ornaments in the hair, person by person. If an item is absent from the sample, leave it out even if it appears in a customer photo.`
+ ].join(' ');
+}
+
 // These files are the existing replacement slots and original studio assets in the pinned masters.
 const artwork={
  kondattam:{couple:'couple.png'},jannal:{bride:'bride.png',groom:'groom.png',couple:'couple.png'},

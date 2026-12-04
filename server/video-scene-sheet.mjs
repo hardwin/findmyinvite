@@ -23,9 +23,9 @@ export async function sceneSheet(store,owner,invitationId,spec){
  const panels=await Promise.all(spec.refs.map(async({role,id})=>{
   const media=(await store.read('media/'+id+'.json'))?.value;
   if(media?.owner!==owner||media.invitationId!==invitationId||media.kind!=='image'||media.status!=='ready')throw new HttpError(409,'Choose a saved '+role+' reference for this invitation.');
-  return {label:role[0].toUpperCase()+role.slice(1)+' reference',bytes:await store.bytes(media.key)};
+  return {label:role[0].toUpperCase()+role.slice(1)+' reference (likeness only)',bytes:await store.bytes(media.key)};
  }));
- panels.push({label:'Style sample',bytes:await readFile('public'+spec.sample)});
+ panels.push({label:'Style sample (pose and wardrobe)',bytes:await readFile('public'+spec.sample)});
  const width=768*panels.length,layers=[];
  for(const [i,panel] of panels.entries()){
   const art=await sharp(panel.bytes,{limitInputPixels:16000000}).rotate().resize(720,1024,{fit:'contain',background:'white'}).png().toBuffer();

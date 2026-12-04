@@ -6,7 +6,7 @@ import {photoCutout} from './video-photo-cutout.mjs';
 import {loadVideoMaster} from './video-personalise.mjs';
 import {isVersionedVideo,videoDraftVersion} from '../shared/video-master-version.mjs';
 import {videoDefinition} from '../shared/video-personalization.mjs';
-import {sceneReferencePath} from '../shared/scene-photo-art.mjs';
+import {likenessTraits,sceneReferencePath,sceneStyleDirection} from '../shared/scene-photo-art.mjs';
 import {toPng} from './video-character-images.mjs';
 
 export async function prepareIllustratedPhoto({store,media,draft,slot,optionId,onStart,provider=replicateProvider()}){
@@ -27,7 +27,7 @@ export async function prepareIllustratedPhoto({store,media,draft,slot,optionId,o
   else{const index=await readFile('public'+bundle.path);if(hash(index)!==bundle.sha256)throw Error('Scene index checksum mismatch.');checksum=JSON.parse(index).files[path];}
   const art=await readFile('public'+file);
   if(hash(art)!==checksum)throw Error('Scene artwork checksum mismatch.');
-  const prompt='Redraw all visible people from Picture 1 as complete characters in the illustration style and scene composition of Picture 2. Picture 2 supplies every garment, colour, prop, and accessory. Picture 1 supplies their faces, build, relative heights, proportions, hair, expression and gaze. For a couple, use their interaction and posture within the template action. Draw every visible body part and hand. Fit the original crop and the full character group on a true transparent canvas. No scenery, lettering or border.';
+  const prompt=['Redraw all visible people as complete characters in the illustration style and composition of Picture 2.',sceneStyleDirection('Picture 2'),'Use Picture 1 only for '+likenessTraits+'. Draw every visible body part and hand. Fit the original crop and group on a transparent canvas. No scenery, lettering or border.'].join(' ');
   return provider.create({prompt,input_images:[image,'data:image/png;base64,'+(await toPng(art)).toString('base64')],aspect_ratio:'2:3',quality:'high',complexity:'low',output_format:'png',background:'transparent',number_of_images:1},hook,false);
  };
  const result=await photoCutout(store,derived,{start:true,provider,onStart,createPrediction});

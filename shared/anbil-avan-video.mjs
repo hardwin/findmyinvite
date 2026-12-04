@@ -39,15 +39,24 @@ export const ANBIL_AVAN_CHARACTER_PROFILE=freeze({
  // minSilhouette: alpha-mask agreement (IoU) with the approved pose after placement.
  // Provisional quality gates; tune only from real provider proofs.
  poses:[
-  {slot:'openingCouple',scene:'opening',people:['bride','groom'],label:'Opening couple',minSilhouette:.6},
-  {slot:'heartCouple',scene:'celebration',people:['bride','groom'],label:'Shared heart',minSilhouette:.6},
-  {slot:'umbrellaBride',scene:'meetBride',people:['bride'],label:'Bride with umbrella',minSilhouette:.6},
-  {slot:'bridePortrait',scene:'bride',people:['bride'],label:'Bride portrait',minSilhouette:.6},
-  {slot:'groomPrint',scene:'meetGroom',people:['groom'],label:'Groom photo print',minSilhouette:.8,print:true},
-  {slot:'groomPortrait',scene:'groom',people:['groom'],label:'Groom portrait',minSilhouette:.6},
-  {slot:'weddingCouple',scene:'wedding',people:['bride','groom'],label:'Wedding couple',minSilhouette:.6},
-  {slot:'receptionCouple',scene:'reception',people:['bride','groom'],label:'Reception couple',minSilhouette:.6},
-  {slot:'closingCouple',scene:'invitation',people:['bride','groom'],label:'Closing couple',minSilhouette:.6}
+  {slot:'openingCouple',scene:'opening',people:['bride','groom'],label:'Opening couple',
+   direction:'The bride in rose stands on the left in front of the taller groom in teal. Both look at the camera with their heads leaning together. Keep their original shoulder overlap.',minSilhouette:.6},
+  {slot:'heartCouple',scene:'celebration',people:['bride','groom'],label:'Shared heart',
+   direction:'Keep the bride on the left and groom on the right, turned toward each other in three-quarter view. Their eyes meet. Preserve the complete heart made by their fingers between their chests.',minSilhouette:.6},
+  {slot:'umbrellaBride',scene:'meetBride',people:['bride'],label:'Bride with umbrella',
+   direction:'Keep the solo bride facing the viewer beneath the open yellow umbrella. Retain the tilt of the canopy and the position of her hand wrapped around the shaft.',minSilhouette:.6},
+  {slot:'bridePortrait',scene:'bride',people:['bride'],label:'Bride portrait',
+   direction:'Keep the solo bride in pale yellow facing the viewer, with her relaxed shoulders and long hair falling over the shoulder on screen left.',minSilhouette:.6},
+  {slot:'groomPrint',scene:'meetGroom',people:['groom'],label:'Groom photo print',
+   direction:'Inside the photographic print the groom faces the viewer, one hand at his hip, the other arm down. Preserve the white paper border and the full original crop.',minSilhouette:.8,print:true},
+  {slot:'groomPortrait',scene:'groom',people:['groom'],label:'Groom portrait',
+   direction:'The solo groom in the open teal shirt faces the viewer. Keep his slight head tilt, smile, shoulder line and the jacket silhouette.',minSilhouette:.6},
+  {slot:'weddingCouple',scene:'wedding',people:['bride','groom'],label:'Wedding couple',
+   direction:'The bride in lavender stands on the left facing the groom. Her hand rests on his arm. Their eyes meet as he inclines his head toward her. Keep both three-quarter profiles.',minSilhouette:.6},
+  {slot:'receptionCouple',scene:'reception',people:['bride','groom'],label:'Reception couple',
+   direction:'The bride on the left stands upright in her coral dress. Her inside arm reaches naturally up and her relaxed hand rests on the near shoulder of the groom in indigo. Her outside arm hangs down. Keep the visible wrist and fingers where they meet his shoulder. They turn gently toward each other, smiling and meeting each other’s eyes. Preserve the open space between their heads.',minSilhouette:.6},
+  {slot:'closingCouple',scene:'invitation',people:['bride','groom'],label:'Closing couple',
+   direction:'The bride in rose is in front on the left, with the groom in sage behind her right shoulder. Both smile at the viewer. Preserve their overlapping bodies and the distinct head tilts of this closing portrait.',minSilhouette:.6}
  ]
 });
 export const ANBIL_AVAN_POSE_SLOTS=freeze(ANBIL_AVAN_CHARACTER_PROFILE.poses.map(p=>p.slot));

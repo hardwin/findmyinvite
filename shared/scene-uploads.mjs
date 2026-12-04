@@ -1,6 +1,6 @@
 import inventory from '../public/assets/video-scenes/anbil-avan-v1/character-poses.json' with {type:'json'};
 import {ANBIL_AVAN_DEFAULT_ART} from './anbil-avan-video.mjs';
-import {sceneReferencePath} from './scene-photo-art.mjs';
+import {likenessTraits,sceneReferencePath,sceneStyleDirection} from './scene-photo-art.mjs';
 import {PHOTO_SLOTS} from './video-personalization.mjs';
 
 export const SCENE_UPLOAD_WORKFLOW='scene-uploads';
@@ -34,12 +34,14 @@ export function sceneSubject(definition,scene,names={}){
 }
 export function sceneUploadPrompt(definition,scene,hasReference,names={}){
  const roles=sceneRoles(definition,scene),subject=sceneSubject(definition,scene,names);
+ const direction=definition.characterProfile?.poses.find(p=>p.slot===scene.slot)?.direction;
  return [
   'Create one illustration for the “'+scene.label+'” scene of '+definition.name+'. Show only the '+subject+'.',
-  'Use the labeled '+(roles.length?roles.join(' and ')+' reference photos':'personal photo')+' for facial likeness, natural body proportions, gaze, expression and hair.'+(roles.length===2?' Keep each face with its labeled person and preserve their relative proportions and natural interaction within the sample couple pose.':''),
-  hasReference?'Use the panel labeled Style sample for the complete character pose, exact outfit, colours, accessories, illustration style, lighting, crop and aspect ratio. Use only its wardrobe.':'Match the invitation illustration style and scene framing.',
+  hasReference?'Recreate the drawing labeled Style sample (last image if attached separately), matching its illustration style, lighting, crop and aspect ratio. '+sceneStyleDirection('the Style sample'):'Match the invitation illustration style and scene framing. Omit clothing and accessories from the customer photos.',
+  hasReference&&direction,
+  'Use the labeled '+(roles.length?roles.join(' and ')+' reference photos':'personal photo')+' only for '+likenessTraits+'.'+(roles.length===2?' For separate attachments, the first photo is the '+roles[0]+' and the second is the '+roles[1]+'. Keep each face with its person and preserve their relative heights.':''),
   'Draw the complete visible figures and held props. Return only the finished illustration as a single transparent PNG, without the reference panels, labels, instructions or scenery.'
- ].join('\n\n');
+ ].filter(Boolean).join('\n\n');
 }
 
 export function sceneChoiceReady(photo,choice){

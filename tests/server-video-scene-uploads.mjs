@@ -3,11 +3,30 @@ import test from 'node:test';
 import sharp from 'sharp';
 import {randomUUID} from 'node:crypto';
 import {videoDefinition} from '../shared/video-personalization.mjs';
-import {sceneUploadPrompt,uploadedEveryScene} from '../shared/scene-uploads.mjs';
+import {sceneUploadPrompt,uploadedEveryScene,uploadScenes} from '../shared/scene-uploads.mjs';
 import {photoCutout} from '../server/video-photo-cutout.mjs';
 import {validateSceneUpload,saveSceneSource} from '../server/video-scene-upload.mjs';
 import {validatePreparedCharacters} from '../server/video-character-access.mjs';
 const definition=videoDefinition('film-anbil-avan-v1',1);
+
+test('the style sample sets the face direction and accessories for solo and group scene prompts',()=>{
+ for(const template of [definition,videoDefinition('temple-v1'),videoDefinition('film-were-next-v1',1)]){
+  for(const scene of uploadScenes(template)){
+   const prompt=sceneUploadPrompt(template,scene,true);
+   assert.match(prompt,/face direction in the Style sample: the same head turn, tilt, chin angle, expression and direction of gaze/);
+   assert.match(prompt,/Style sample alone for every garment and accessory/);
+   assert.match(prompt,/earrings, glasses and flowers or ornaments in the hair/);
+   assert.match(prompt,/absent from the sample, leave it out/);
+   const identity=prompt.split('\n\n').find(part=>part.startsWith('Use the labeled'));
+   assert.match(identity,/only for facial features, skin tone, natural build and proportions/);
+   assert.doesNotMatch(identity,/gaze|expression|head turn|earrings|flowers/);
+  }
+ }
+ const forSlot=slot=>sceneUploadPrompt(definition,definition.photoSlots.find(scene=>scene.slot===slot),true);
+ assert.match(forSlot('heartCouple'),/turned toward each other.*Their eyes meet/);
+ assert.match(forSlot('closingCouple'),/Both smile at the viewer/);
+ assert.match(forSlot('umbrellaBride'),/facing the viewer beneath the open yellow umbrella/);
+});
 
 test('the role shown in the prompt, review and saved selection belongs to this scene',async()=>{
  const scene=definition.photoSlots.find(s=>s.slot==='umbrellaBride'),names={bride:'Priya',groom:'Arun'};
