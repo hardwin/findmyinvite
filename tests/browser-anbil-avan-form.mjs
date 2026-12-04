@@ -95,15 +95,15 @@ try{for(const width of (benchmark?[390]:[390,768,375,430,320,360])){
    return send(url,init);
   };
   Object.defineProperties(navigator,{
-   canShare:{configurable:true,value:({files})=>!!files?.length&&!window.noShare},
+   canShare:{configurable:true,value:({files})=>!!files?.length&&!window.noShare&&(!window.singleFile||files.length===1)},
    share:{value:async({text,files})=>{
     if(!navigator.userActivation.isActive)throw Error('Share needs a tap');
     if(window.cancelShare)throw new DOMException('Dismissed','AbortError');
-    const file=files[0],img=new Image(),url=URL.createObjectURL(file);img.src=url;await img.decode();
+    const file=files.at(-1),img=new Image(),url=URL.createObjectURL(file);img.src=url;await img.decode();
     const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height;
     const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);URL.revokeObjectURL(url);
-    const pixels=Array.from({length:img.width/768-1},(_,i)=>Array.from(ctx.getImageData(384+768*i,580,1,1).data).slice(0,3));
-    window.shared={name:file.name,type:file.type,text,pixels};
+    const pixel=(x,y)=>Array.from(ctx.getImageData(x,y,1,1).data).slice(0,3);
+    window.shared={name:file.name,type:file.type,text,files:files.map(f=>f.name),pair:[pixel(1136,930),pixel(1472,930)],solo:[pixel(1304,600)]};
    }},
    clipboard:{value:{writeText:async text=>{if(window.denyCopy)throw Error('Blocked');window.copied=text;}}}
   });
@@ -382,13 +382,16 @@ try{for(const width of (benchmark?[390]:[390,768,375,430,320,360])){
    assert.equal(await card.getByLabel('Scene prompt').isVisible(),false);
    await page.evaluate(()=>{window.cancelShare=false;});
   }
+  await page.evaluate(single=>{window.singleFile=single;},index%2===1);
   await open.tap();
   const shared=await page.waitForFunction(slot=>window.shared?.name===slot+'-chatgpt.png'&&window.shared,scene.slot).then(handle=>handle.jsonValue());
   assert.equal(shared.type,'image/png');assert.ok(shared.text.includes(scene.label));
   assert.match(shared.text,/face direction in the Style sample/);
   assert.match(shared.text,/Style sample alone for every garment and accessory/);
-  const roles=sceneRoles(def,scene);assert.equal(shared.pixels.length,roles.length);
-  roles.forEach((role,i)=>assert.ok(shared.pixels[i][role==='bride'?0:2]>245&&shared.pixels[i][role==='bride'?2:0]<10,'Incorrect reference for '+scene.slot));
+  assert.match(shared.text,/Negative prompt.*elongated or stretched neck/);
+  assert.deepEqual(shared.files,index%2===1?[shared.name]:['01-'+scene.slot+'-style.webp',shared.name]);
+  const roles=sceneRoles(def,scene),pixels=roles.length===2?shared.pair:shared.solo;
+  roles.forEach((role,i)=>assert.ok(pixels[i][role==='bride'?0:2]>245&&pixels[i][role==='bride'?2:0]<10,'Incorrect reference for '+scene.slot));
   await page.evaluate(()=>{window.noShare=true;});await create.tap();await open.tap();
   assert.equal(await sheet.getByRole('link',{name:'ChatGPT',exact:true}).getAttribute('href'),'https://chatgpt.com/');
   assert.equal(await sheet.getByRole('link',{name:'Save prepared request'}).getAttribute('download'),shared.name);

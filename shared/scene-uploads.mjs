@@ -1,6 +1,6 @@
 import inventory from '../public/assets/video-scenes/anbil-avan-v1/character-poses.json' with {type:'json'};
 import {ANBIL_AVAN_DEFAULT_ART} from './anbil-avan-video.mjs';
-import {likenessTraits,sceneReferencePath,sceneStyleDirection} from './scene-photo-art.mjs';
+import {likenessTraits,sceneAnatomyNegative,sceneReferencePath,sceneStyleDirection,sceneStyleNegative} from './scene-photo-art.mjs';
 import {PHOTO_SLOTS} from './video-personalization.mjs';
 
 export const SCENE_UPLOAD_WORKFLOW='scene-uploads';
@@ -37,9 +37,10 @@ export function sceneUploadPrompt(definition,scene,hasReference,names={}){
  const direction=definition.characterProfile?.poses.find(p=>p.slot===scene.slot)?.direction;
  return [
   'Create one illustration for the “'+scene.label+'” scene of '+definition.name+'. Show only the '+subject+'.',
-  hasReference?'Recreate the drawing labeled Style sample (last image if attached separately), matching its illustration style, lighting, crop and aspect ratio. '+sceneStyleDirection('the Style sample'):'Match the invitation illustration style and scene framing. Omit clothing and accessories from the customer photos.',
+  hasReference?'Edit the original illustration in place. It is the first attachment when supplied separately, and the large drawing labeled Style sample on the prepared sheet. Preserve that drawing’s framing and aspect ratio. '+sceneStyleDirection('the Style sample'):'Match the invitation illustration style and scene framing. Omit clothing and accessories from the customer photos.',
   hasReference&&direction,
-  'Use the labeled '+(roles.length?roles.join(' and ')+' reference photos':'personal photo')+' only for '+likenessTraits+'.'+(roles.length===2?' For separate attachments, the first photo is the '+roles[0]+' and the second is the '+roles[1]+'. Keep each face with its person and preserve their relative heights.':''),
+  'Use the labeled '+(roles.length?roles.join(' and ')+' reference photos':'personal photo')+' only for '+likenessTraits+'.'+(roles.length===2?' Keep each face with its person.':'')+(hasReference&&roles.length?' If using individual photos, attach the style sample first, then '+roles.map(role=>'the '+role+' photo').join(', then ')+'.':''),
+  hasReference?sceneStyleNegative:sceneAnatomyNegative,
   'Draw the complete visible figures and held props. Return only the finished illustration as a single transparent PNG, without the reference panels, labels, instructions or scenery.'
  ].filter(Boolean).join('\n\n');
 }

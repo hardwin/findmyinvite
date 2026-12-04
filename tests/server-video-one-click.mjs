@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import {videoDefinition} from '../shared/video-personalization.mjs';
 import {sceneUploadPrompt,uploadReference} from '../shared/scene-uploads.mjs';
 import {oneClickService} from '../server/video-one-click.mjs';
-import {sceneSheet,sheetSpec} from '../server/video-scene-sheet.mjs';
+import {sceneSheet,sheetSpec,SCENE_SHEET_REVISION} from '../server/video-scene-sheet.mjs';
 import {finishSceneCallback} from '../server/video-photo-cutout.mjs';
 
 test('one approved nine-scene set uses identical DIY and Flare inputs, one prediction per scene and no background service',async()=>{
@@ -30,7 +30,14 @@ test('one approved nine-scene set uses identical DIY and Flare inputs, one predi
  assert.equal((await workflow.status()).started,false);
  const [batch,duplicate]=await Promise.all([workflow.begin(),workflow.begin()]);
  assert.deepEqual(duplicate,batch);assert.equal(batch.scenes.length,9);
- await workflow.process(batch);await assert.rejects(workflow.approve(),{status:409});
+ // An existing order can have a prepared request from before pose guidance was added.
+ const oldBatch={...batch,scenes:batch.scenes.map(({revision,faceDetail,...s})=>({...s,prompt:'Earlier prompt'}))};
+ const first=oldBatch.scenes[0],existingKey='media/'+first.id+'.json';
+ records.set(existingKey,{id:first.id,owner,invitationId:draft.id,kind:'image',status:'ready',key:'old-sheet',sceneGeneration:{prompt:first.prompt},cutoutRequest:{status:'queued',retryAt:0,number:0}});
+ const savedReferences=draft.payload.references;
+ draft.payload.references={}; // Pin the photos the customer selected when they started the batch.
+ await workflow.process(oldBatch);await assert.rejects(workflow.approve(),{status:409});
+ draft.payload.references=savedReferences;
  assert.equal(jobs.size,9);
  for(const [id,{input,hook}] of jobs){
   const item=batch.scenes.find(s=>s.id===hook.searchParams.get('id')),scene=definition.photoSlots.find(s=>s.slot===item.slot);
@@ -38,7 +45,10 @@ test('one approved nine-scene set uses identical DIY and Flare inputs, one predi
   assert.equal(input.prompt,sceneUploadPrompt(definition,scene,true,draft.payload.content));
   assert.ok(input.prompt.includes(definition.characterProfile.poses.find(p=>p.slot===scene.slot).direction));
   assert.equal(input.prompt,spec.prompt);
-  assert.deepEqual(Buffer.from(input.input_images[0].split(',')[1],'base64'),await sceneSheet(store,owner,draft.id,spec));
+  assert.equal(input.input_images.length,2);
+  assert.deepEqual(Buffer.from(input.input_images[0].split(',')[1],'base64'),await readFile('public'+spec.sample));
+  assert.deepEqual(Buffer.from(input.input_images[1].split(',')[1],'base64'),await sceneSheet(store,owner,draft.id,spec));
+  assert.match(input.prompt,/Negative prompt.*elongated or stretched neck/);
   await finishSceneCallback(store,item.id,hook.searchParams.get('attempt'),id,provider);
  }
  await workflow.process(batch);assert.equal(jobs.size,9);
@@ -53,7 +63,7 @@ test('throttled scenes stay queued without spending a generation attempt and exi
  const scenes=['couple','bride','groom'].map(slot=>({slot,id:randomUUID()}));
  const records=new Map([[key,{scenes,approved:false,createdAt:0}]]);
  const media=s=>'media/'+s.id+'.json';
- for(const s of scenes)records.set(media(s),{id:s.id,owner,kind:'image',status:'ready',key:s.slot,contentType:'image/png',sceneUpload:{},sceneGeneration:{prompt:'Fixture'}});
+ for(const s of scenes)records.set(media(s),{id:s.id,owner,kind:'image',status:'ready',key:s.slot,contentType:'image/png',sceneUpload:{},sceneGeneration:{prompt:'Fixture',revision:SCENE_SHEET_REVISION}});
  const store={read:async k=>records.has(k)?{value:records.get(k),etag:records.get(k)}:null,
   save:async(k,v,{etag})=>{assert.equal(etag,records.get(k));records.set(k,v);},bytes:async()=>Buffer.from('sheet')};
  let submissions=0;

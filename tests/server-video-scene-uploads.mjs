@@ -17,12 +17,21 @@ test('the style sample sets the face direction and accessories for solo and grou
    assert.match(prompt,/Style sample alone for every garment and accessory/);
    assert.match(prompt,/earrings, glasses and flowers or ornaments in the hair/);
    assert.match(prompt,/absent from the sample, leave it out/);
+   assert.match(prompt,/underside of the chin to the collar or collarbones relative to that person’s head height/);
+   assert.match(prompt,/Negative prompt.*elongated or stretched neck.*lowered shoulders/);
+   assert.match(prompt,/Avoid reversed head tilts, a changed eye line or gaze target/);
    const identity=prompt.split('\n\n').find(part=>part.startsWith('Use the labeled'));
    assert.match(identity,/only for facial features, skin tone, natural build and proportions/);
    assert.doesNotMatch(identity,/gaze|expression|head turn|earrings|flowers/);
   }
  }
  const forSlot=slot=>sceneUploadPrompt(definition,definition.photoSlots.find(scene=>scene.slot===slot),true);
+ assert.match(forSlot('openingCouple'),/pupil on screen right sits higher.*Both eyes look out toward the viewer/);
+ assert.match(forSlot('openingCouple'),/original neck lengths and shoulder overlap/);
+ for(const pose of definition.characterProfile.poses.filter(p=>p.people.length===2)){
+  const [x,y,w,h]=pose.faceDetail;
+  assert.ok(x>=0&&y>=0&&w>0&&h>0&&x+w<=1&&y+h<=1,pose.slot);
+ }
  assert.match(forSlot('heartCouple'),/turned toward each other.*Their eyes meet/);
  assert.match(forSlot('closingCouple'),/Both smile at the viewer/);
  assert.match(forSlot('umbrellaBride'),/facing the viewer beneath the open yellow umbrella/);

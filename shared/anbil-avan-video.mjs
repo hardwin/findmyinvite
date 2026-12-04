@@ -40,9 +40,11 @@ export const ANBIL_AVAN_CHARACTER_PROFILE=freeze({
  // Provisional quality gates; tune only from real provider proofs.
  poses:[
   {slot:'openingCouple',scene:'opening',people:['bride','groom'],label:'Opening couple',
-   direction:'The bride in rose stands on the left in front of the taller groom in teal. Both look at the camera with their heads leaning together. Keep their original shoulder overlap.',minSilhouette:.6},
+   faceDetail:[.21,.14,.53,.35],
+   direction:'Bride in rose on screen left: her chin lifts and points screen right. The pupil on screen right sits higher than the pupil on screen left by about one quarter of the distance between them. Both eyes look out toward the viewer. Show her small plain gold hoop. Groom in teal, higher on screen right: his crown leans screen left toward her, his chin is raised and his pupils look out toward the viewer. His eye line also rises toward screen right. His eyes and brows are uncovered; he wears no glasses. Give both their drawn, tooth-showing smiles. Keep the original neck lengths and shoulder overlap. On the original canvas, measured from the top left, the pupil centres are approximately (35%,36%) and (44%,34%) for the bride, and (53%,22%) and (62%,20%) for the groom. Use the enlarged drawing to compare each eye line.',minSilhouette:.6},
   {slot:'heartCouple',scene:'celebration',people:['bride','groom'],label:'Shared heart',
-   direction:'Keep the bride on the left and groom on the right, turned toward each other in three-quarter view. Their eyes meet. Preserve the complete heart made by their fingers between their chests.',minSilhouette:.6},
+   faceDetail:[.21,.11,.53,.35],
+   direction:'Keep the bride on the left and groom on the right, turned toward each other in three-quarter view. The bride lifts her chin and looks up and screen right into his eyes. The groom lowers his chin and looks down and screen left into her eyes. Their eyes meet above the complete heart made by their fingers.',minSilhouette:.6},
   {slot:'umbrellaBride',scene:'meetBride',people:['bride'],label:'Bride with umbrella',
    direction:'Keep the solo bride facing the viewer beneath the open yellow umbrella. Retain the tilt of the canopy and the position of her hand wrapped around the shaft.',minSilhouette:.6},
   {slot:'bridePortrait',scene:'bride',people:['bride'],label:'Bride portrait',
@@ -52,11 +54,14 @@ export const ANBIL_AVAN_CHARACTER_PROFILE=freeze({
   {slot:'groomPortrait',scene:'groom',people:['groom'],label:'Groom portrait',
    direction:'The solo groom in the open teal shirt faces the viewer. Keep his slight head tilt, smile, shoulder line and the jacket silhouette.',minSilhouette:.6},
   {slot:'weddingCouple',scene:'wedding',people:['bride','groom'],label:'Wedding couple',
-   direction:'The bride in lavender stands on the left facing the groom. Her hand rests on his arm. Their eyes meet as he inclines his head toward her. Keep both three-quarter profiles.',minSilhouette:.6},
+   faceDetail:[.17,.10,.65,.34],
+   direction:'The bride in lavender stands on the left, her hand on the groom’s arm. Her nose turns screen right and her eyes lift toward his face. He turns screen left and drops his gaze toward her eyes. Preserve the difference between their eye heights and both three-quarter profiles.',minSilhouette:.6},
   {slot:'receptionCouple',scene:'reception',people:['bride','groom'],label:'Reception couple',
-   direction:'The bride on the left stands upright in her coral dress. Her inside arm reaches naturally up and her relaxed hand rests on the near shoulder of the groom in indigo. Her outside arm hangs down. Keep the visible wrist and fingers where they meet his shoulder. They turn gently toward each other, smiling and meeting each other’s eyes. Preserve the open space between their heads.',minSilhouette:.6},
+   faceDetail:[.15,.06,.64,.34],
+   direction:'The bride on the left stands upright in her coral dress. Her inside arm reaches naturally up and her relaxed hand rests on the near shoulder of the groom in indigo. Her outside arm hangs down. Keep the visible wrist and fingers where they meet his shoulder. She raises her chin and looks up and screen right at him. He bows his head and looks down and screen left at her. Preserve the open space between their smiling faces.',minSilhouette:.6},
   {slot:'closingCouple',scene:'invitation',people:['bride','groom'],label:'Closing couple',
-   direction:'The bride in rose is in front on the left, with the groom in sage behind her right shoulder. Both smile at the viewer. Preserve their overlapping bodies and the distinct head tilts of this closing portrait.',minSilhouette:.6}
+   faceDetail:[.18,.09,.56,.39],
+   direction:'The bride in rose is in front on the left, with the taller groom in sage behind her right shoulder. Both smile at the viewer. Her eye line rises slightly toward screen right. His face is more upright and almost straight on. Keep this scene’s head angles and overlapping shoulders.',minSilhouette:.6}
  ]
 });
 export const ANBIL_AVAN_POSE_SLOTS=freeze(ANBIL_AVAN_CHARACTER_PROFILE.poses.map(p=>p.slot));

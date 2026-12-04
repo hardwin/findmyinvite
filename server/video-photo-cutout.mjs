@@ -29,8 +29,14 @@ export async function photoCutout(store,media,{start=false,retryFailed=true,sour
    await onStart();
    const image='data:'+m.contentType+';base64,'+(original||await store.bytes(m.key)).toString('base64');
    const hook=callback(m.id,job.attempt);
+   const inputs=[image];
+   if(m.sceneGeneration?.sample){
+    const sample=m.sceneGeneration.sample;
+    const type=sample.endsWith('.webp')?'image/webp':/\.jpe?g$/i.test(sample)?'image/jpeg':'image/png';
+    inputs.unshift('data:'+type+';base64,'+(await readFile('public'+sample)).toString('base64'));
+   }
    submitting=true;
-   const prediction=createPrediction?await createPrediction(image,hook):m.sceneGeneration?await provider.create({input_images:[image],prompt:m.sceneGeneration.prompt,quality:'low',complexity:'low',aspect_ratio:'auto',background:'transparent',output_format:'png',number_of_images:1},hook,false):await provider.removeBackground(image,hook);
+   const prediction=createPrediction?await createPrediction(image,hook):m.sceneGeneration?await provider.create({input_images:inputs,prompt:m.sceneGeneration.prompt,quality:'low',complexity:'low',aspect_ratio:'auto',background:'transparent',output_format:'png',number_of_images:1},hook,false):await provider.removeBackground(image,hook);
    await setPrediction(store,recordKey,job.attempt,prediction.id);
   }catch(error){
    if(m.sceneGeneration&&submitting&&error.status===429){

@@ -3,7 +3,7 @@ import {HttpError} from './core.mjs';
 import {uploadScenes} from '../shared/scene-uploads.mjs';
 import {hash} from './video-personalise-store.mjs';
 import {canRetryScene,photoCutout} from './video-photo-cutout.mjs';
-import {sceneSheet,sheetSpec} from './video-scene-sheet.mjs';
+import {sceneSheet,sheetSpec,SCENE_SHEET_REVISION} from './video-scene-sheet.mjs';
 
 export function oneClickService(store,owner,draft,definition,master,provider){
  const base='persistent/'+owner+'/'+draft.id+'/',key=base+'oneclick.json';
@@ -26,18 +26,27 @@ export function oneClickService(store,owner,draft,definition,master,provider){
   const existing=await store.read(mediaKey);
   let m=existing?.value;
   if(m?.status==='preparation-failed'&&!retry)return;
-  if(!m||m.status==='preparation-failed'){
+  const job=m?.cutoutRequest;
+  const canUpdateRequest=!job||job.status==='queued'||retry&&job.status==='failed'&&canRetryScene(job);
+  const outdated=m?.sceneGeneration?.revision!==SCENE_SHEET_REVISION;
+  if(!m||m.status==='preparation-failed'||outdated&&!m.cutoutKey&&canUpdateRequest){
    const write=existing?{etag:existing.etag}:{create:true};
+   // A saved batch pins its original reference IDs even if the draft photos were edited later.
+   if(scene.revision!==SCENE_SHEET_REVISION){
+    const references=Object.fromEntries(scene.refs.map(({role,id})=>[role,{id}]));
+    const spec=sheetSpec(definition,uploadScenes(definition).find(s=>s.slot===scene.slot),master,{...draft.payload,references});
+    scene={...scene,...spec};
+   }
    let bytes;
-   const path=base+scene.id+'/sheet.png';
    try{bytes=await sceneSheet(store,owner,draft.id,scene);}
    catch(error){
-    await store.save(mediaKey,{id:scene.id,owner,invitationId:draft.id,kind:'image',status:'preparation-failed' },write);
+    if(!m||m.status==='preparation-failed')await store.save(mediaKey,{id:scene.id,owner,invitationId:draft.id,kind:'image',status:'preparation-failed' },write);
     throw error;
    }
-   try{await store.putBytes(path,bytes,'image/png');}catch(error){if(hash(await store.bytes(path))!==hash(bytes))throw error;}
-   m={id:scene.id,owner,invitationId:draft.id,key:path,durable:true,kind:'image',status:'ready',contentType:'image/png',bytes:bytes.length,sha256:hash(bytes),
-    sceneUpload:{templateId:definition.id,masterVersion:master.version,slot:scene.slot},sceneGeneration:{prompt:scene.prompt}};
+   const sha256=hash(bytes),path=base+scene.id+'/sheet-v'+SCENE_SHEET_REVISION+'-'+sha256+'.png';
+   try{await store.putBytes(path,bytes,'image/png');}catch(error){if(hash(await store.bytes(path))!==sha256)throw error;}
+   m={...m,id:scene.id,owner,invitationId:draft.id,key:path,durable:true,kind:'image',status:'ready',contentType:'image/png',bytes:bytes.length,sha256,
+    sceneUpload:{templateId:definition.id,masterVersion:master.version,slot:scene.slot},sceneGeneration:{prompt:scene.prompt,sample:scene.sample,revision:scene.revision}};
    try{await store.save(mediaKey,m,write);}catch(error){const winner=await store.read(mediaKey);if(winner?.value.status!=='ready')throw error;m=winner.value;}
   }
   if(!m.cutoutKey)return photoCutout(store,m,{start:true,retryFailed:retry,provider});
