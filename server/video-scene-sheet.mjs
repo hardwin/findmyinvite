@@ -21,7 +21,7 @@ const fontfile='public/assets/video-masters/wedding-bells-v1/Tinos-Regular.ttf';
 function caption(value,width,size){
  return sharp({text:{text:escaped(value),font:'Tinos '+size,fontfile,width,wrap:'word-char',rgba:true}}).png().toBuffer({resolveWithObject:true});
 }
-// Both ChatGPT sharing and Replicate consume this exact labeled PNG.
+// The downloadable DIY sheet also records the original inputs of a paid scene.
 export async function sceneSheet(store,owner,invitationId,spec){
  const portraits=await Promise.all(spec.refs.map(async({role,id})=>{
   const media=(await store.read('media/'+id+'.json'))?.value;

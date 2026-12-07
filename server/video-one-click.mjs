@@ -4,14 +4,11 @@ import {uploadScenes} from '../shared/scene-uploads.mjs';
 import {hash} from './video-personalise-store.mjs';
 import {canRetryScene,photoCutout} from './video-photo-cutout.mjs';
 import {sceneSheet,sheetSpec,SCENE_SHEET_REVISION} from './video-scene-sheet.mjs';
-import {anbilOneClickPrompt} from './anbil-one-click.mjs';
-import {characterSheetRef,prepareCharacterSheet} from './anbil-character-sheets.mjs';
+import {oneClickScenePrompt,ONE_CLICK_REVISION} from './video-scene-identities.mjs';
+import {characterSheetRef,prepareCharacterSheet} from './video-role-character-sheets.mjs';
 
 export function oneClickService(store,owner,draft,definition,master,provider){
  const base='persistent/'+owner+'/'+draft.id+'/',key=base+'oneclick.json';
- const anbil=definition?.id==='film-anbil-avan-v1';
- const lotus=definition?.id==='film-lotus-courtyard-v1';
- const generationRevision=anbil?'anbil-character-sheets-v1':lotus?'lotus-portraits-v1':SCENE_SHEET_REVISION;
  const read=()=>store.read(key);
  async function begin(){
   const saved=await read();if(saved)return saved.value;
@@ -33,7 +30,7 @@ export function oneClickService(store,owner,draft,definition,master,provider){
   if(m?.status==='preparation-failed'&&!retry)return;
   const job=m?.cutoutRequest;
   const canUpdateRequest=!job||job.status==='queued'||retry&&job.status==='failed'&&canRetryScene(job);
-  const outdated=m?.sceneGeneration?.revision!==generationRevision;
+  const outdated=m?.sceneGeneration?.revision!==ONE_CLICK_REVISION;
   if(!m||m.status==='preparation-failed'||outdated&&!m.cutoutKey&&canUpdateRequest){
    const write=existing?{etag:existing.etag}:{create:true};
    // A saved batch pins its original reference IDs even if the draft photos were edited later.
@@ -50,10 +47,10 @@ export function oneClickService(store,owner,draft,definition,master,provider){
    }
    const sha256=hash(bytes),path=base+scene.id+'/sheet-v'+SCENE_SHEET_REVISION+'-'+sha256+'.png';
    try{await store.putBytes(path,bytes,'image/png');}catch(error){if(hash(await store.bytes(path))!==sha256)throw error;}
-   const pose=anbil&&definition.characterProfile.poses.find(p=>p.slot===scene.slot);
-   const generation=pose?{prompt:anbilOneClickPrompt(pose),refs:scene.refs,sheets:scene.refs.map(ref=>characterSheetRef(owner,draft.id,ref))}:lotus?{prompt:scene.prompt,refs:scene.refs}:{prompt:scene.prompt};
+   const generation={prompt:oneClickScenePrompt(definition,scene.slot,scene.refs),refs:scene.refs,
+    sheets:scene.refs.map(ref=>characterSheetRef(owner,draft.id,ref))};
    m={...m,id:scene.id,owner,invitationId:draft.id,key:path,durable:true,kind:'image',status:'ready',contentType:'image/png',bytes:bytes.length,sha256,
-    sceneUpload:{templateId:definition.id,masterVersion:master.version,slot:scene.slot},sceneGeneration:{...generation,sample:scene.sample,revision:generationRevision}};
+    sceneUpload:{templateId:definition.id,masterVersion:master.version,slot:scene.slot},sceneGeneration:{...generation,sample:scene.sample,revision:ONE_CLICK_REVISION}};
    try{await store.save(mediaKey,m,write);}catch(error){const winner=await store.read(mediaKey);if(winner?.value.status!=='ready')throw error;m=winner.value;}
   }
   if(m.cutoutKey)return;

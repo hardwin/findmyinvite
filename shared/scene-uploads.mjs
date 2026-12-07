@@ -23,7 +23,7 @@ export function uploadReference(definition,slot,master){
 }
 
 export function sceneRoles(definition,scene){
- const people=definition.characterProfile?.poses.find(p=>p.slot===scene.slot)?.people;
+ const people=definition.characterProfile?.poses.find(p=>p.slot===scene.slot)?.people||scene.people;
  if(people)return people;
  if(['bride','groom','child'].includes(scene.slot))return [scene.slot];
  if(definition.design==='oonjal'&&scene.slot==='swing')return ['bride'];

@@ -4,9 +4,11 @@ import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import sharp from 'sharp';
 import {videoDefinition} from '../shared/video-personalization.mjs';
-import {uploadReference} from '../shared/scene-uploads.mjs';
+import {VIDEO_CATALOG} from '../shared/video-catalog.mjs';
+import {uploadScenes,sceneRoles,uploadReference} from '../shared/scene-uploads.mjs';
 import {oneClickService} from '../server/video-one-click.mjs';
-import {sheetSpec,SCENE_SHEET_REVISION} from '../server/video-scene-sheet.mjs';
+import {ONE_CLICK_REVISION} from '../server/video-scene-identities.mjs';
+import {sheetSpec} from '../server/video-scene-sheet.mjs';
 import {finishSceneCallback} from '../server/video-photo-cutout.mjs';
 
 test('paid Anbil creates two sheets from uncropped portraits, reuses the correct sheets for nine scenes and rejects studio copies',async()=>{
@@ -98,7 +100,7 @@ test('throttled scenes stay queued without spending a generation attempt and exi
  const scenes=['couple','bride','groom'].map(slot=>({slot,id:randomUUID()}));
  const records=new Map([[key,{scenes,approved:false,createdAt:0}]]);
  const media=s=>'media/'+s.id+'.json';
- for(const s of scenes)records.set(media(s),{id:s.id,owner,kind:'image',status:'ready',key:s.slot,contentType:'image/png',sceneUpload:{},sceneGeneration:{prompt:'Fixture',revision:SCENE_SHEET_REVISION}});
+ for(const s of scenes)records.set(media(s),{id:s.id,owner,kind:'image',status:'ready',key:s.slot,contentType:'image/png',sceneUpload:{},sceneGeneration:{prompt:'Fixture',revision:ONE_CLICK_REVISION}});
  const store={read:async k=>records.has(k)?{value:records.get(k),etag:records.get(k)}:null,
   save:async(k,v,{etag})=>{assert.equal(etag,records.get(k));records.set(k,v);},bytes:async()=>Buffer.from('sheet')};
  let submissions=0;
@@ -128,4 +130,64 @@ test('throttled scenes stay queued without spending a generation attempt and exi
  await workflow.requireApproved(photos);
  await assert.rejects(workflow.requireApproved({...photos,[last.slot]:{id:last.id,mode:'cutout'}}),{status:409});
  assert.equal(submissions,4);
+});
+
+
+test('every editable template uses the same isolated role sheets, scene-specific directions and compact review previews',async()=>{
+ const definitions=[...VIDEO_CATALOG,videoDefinition('temple-v1'),videoDefinition('kerala-christian-v1')];
+ assert.equal(uploadScenes(videoDefinition('film-oonjal-v1',3)).length,0);
+ for(const definition of definitions){
+  const slots=uploadScenes(definition);
+  if(!slots.length||definition.id==='film-anbil-avan-v1')continue; // Covered with retry and copy rejection above.
+  const roles=[...new Set(slots.flatMap(slot=>sceneRoles(definition,slot)))];
+  const owner=randomUUID(),draft={id:randomUUID(),payload:{references:{}}};
+  const records=new Map(),blobs=new Map(),jobs=[];
+  const store={
+   read:async k=>records.has(k)?{value:records.get(k),etag:records.get(k)}:null,
+   save:async(k,v,{create,etag}={})=>{if(create)assert.ok(!records.has(k));if(etag)assert.equal(etag,records.get(k));records.set(k,v);},
+   bytes:async k=>blobs.get(k),putBytes:async(k,b)=>blobs.set(k,b)
+  };
+  const master=definition.photoSlots?{version:1}:JSON.parse(await readFile('public/assets/video-masters/'+definition.id+'/manifest.json','utf8'));
+  for(const [i,role] of roles.entries()){
+   const id=randomUUID();draft.payload.references[role]={id};
+   records.set('media/'+id+'.json',{owner,invitationId:draft.id,kind:'image',status:'ready',key:id});
+   blobs.set(id,await sharp({create:{width:30,height:90,channels:3,background:i?'blue':'red'}}).png().toBuffer());
+  }
+  let output;
+  const provider={
+   create:async(input,url)=>{const job={id:randomUUID(),input,hook:new URL(url).searchParams};jobs.push(job);return job;},
+   get:async()=>({status:'succeeded',output:'result'}),output:async()=>output
+  };
+  const workflow=oneClickService(store,owner,draft,definition,master,provider),batch=await workflow.begin();
+  await workflow.process(batch);
+  assert.equal(jobs.length,roles.length,definition.id);
+  const sheetBytes=new Map();
+  for(const [i,job] of [...jobs].entries()){
+   const media=records.get('media/'+job.hook.get('id')+'.json'),role=media.characterSheet.role;
+   assert.equal(media.characterSheet.source,draft.payload.references[role].id);
+   assert.equal(job.input.input_images.length,1);
+   const photo=await sharp(Buffer.from(job.input.input_images[0].split(',')[1],'base64')).metadata();
+   assert.deepEqual([photo.width,photo.height],[30,90]);
+   output=await sharp({create:{width:64,height:64,channels:4,background:'transparent'}}).composite([{input:await sharp({create:{width:32,height:32,channels:3,background:i?'blue':'red'}}).png().toBuffer()}]).png().toBuffer();
+   await finishSceneCallback(store,media.id,job.hook.get('attempt'),job.id,provider);
+   sheetBytes.set(role,output);
+  }
+  await workflow.process(batch);
+  assert.equal(jobs.length,roles.length+slots.length,definition.id);
+  for(const job of jobs.slice(roles.length)){
+   const scene=batch.scenes.find(s=>s.id===job.hook.get('id')),slot=slots.find(s=>s.slot===scene.slot);
+   const sample=await readFile('public'+scene.sample),inputs=job.input.input_images.map(url=>Buffer.from(url.split(',')[1],'base64'));
+   assert.deepEqual(inputs,[sample,...sceneRoles(definition,slot).map(r=>sheetBytes.get(r))],definition.id+'/'+slot.slot);
+   if(slot.direction)assert.ok(job.input.prompt.includes(slot.direction));
+   if(slot.slot==='child')assert.ok(job.input.prompt.includes("real child's identity"));
+   // Exercise the same callback used in production, including transparent output for photographic baby samples.
+   const image=await sharp(sample).ensureAlpha().modulate({brightness:.7}).png().toBuffer();
+   output=slot.alignment==='reference'?image:await sharp(image).extend({top:80,bottom:80,left:80,right:80,background:'transparent'}).png().toBuffer();
+   await finishSceneCallback(store,scene.id,job.hook.get('attempt'),job.id,provider);
+  }
+  const result=await workflow.status();
+  assert.ok(result.scenes.every(s=>s.state==='ready'&&s.preview.startsWith('data:image/webp;base64,')),definition.id);
+  await workflow.process(batch);
+  assert.equal(jobs.length,roles.length+slots.length,definition.id);
+ }
 });

@@ -7,7 +7,7 @@ import {videoDefinition} from '../shared/video-personalization.mjs';
 import {HttpError} from './core.mjs';
 import {hash} from './video-personalise-store.mjs';
 import {replicateProvider} from './video-character-provider.mjs';
-import {oneClickPortraits} from './anbil-one-click.mjs';
+import {oneClickPortraits} from './video-scene-identities.mjs';
 import {encodeReviewPreview} from './video-review-preview.mjs';
 
 export async function photoCutout(store,media,{start=false,retryFailed=true,sourceBytes,provider=replicateProvider(),onStart=async()=>{},createPrediction}={}){
@@ -116,9 +116,10 @@ async function transparentSubject(bytes){
 async function saveCutout(store,recordKey,m,png,attempt){
  const definition=m.sceneUpload&&videoDefinition(m.sceneUpload.templateId,m.sceneUpload.masterVersion);
  const alignment=definition?.photoSlots?.find(s=>s.slot===m.sceneUpload?.slot);
- if(definition?.characterProfile||alignment?.alignment==='reference'){
-  const path=uploadReference(definition,m.sceneUpload.slot);
-  const studio=await readFile('public'+path);
+ const align=definition?.characterProfile||alignment?.alignment==='reference';
+ const sample=m.sceneGeneration?.sample||(align&&uploadReference(definition,m.sceneUpload.slot));
+ if(sample){
+  const studio=await readFile('public'+sample);
   if(m.sceneGeneration?.refs){
    // Catch returned studio artwork even when its PNG has been re-encoded.
    const thumbnail=async bytes=>{
@@ -128,7 +129,7 @@ async function saveCutout(store,recordKey,m,png,attempt){
    const [actual,original]=await Promise.all([thumbnail(png),thumbnail(studio)]);
    if(actual.every((v,i)=>Math.abs(v-original[i])<=2))throw new HttpError(422,'The illustration service returned the original scene. Retry this scene.');
   }
-  png=(await alignToReference(png,studio,{minSilhouette:alignment?.minSilhouette||0})).bytes;
+  if(align)png=(await alignToReference(png,studio,{minSilhouette:alignment?.minSilhouette||0})).bytes;
  }
  const image=sharp(png,{limitInputPixels:16000000}),meta=await image.metadata();
  if(meta.format!=='png'||!meta.hasAlpha)throw new HttpError(422,'The photo needs a transparent background. Choose another photo.');
