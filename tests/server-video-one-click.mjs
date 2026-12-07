@@ -26,7 +26,7 @@ test('paid Anbil creates two sheets from uncropped portraits, reuses the correct
  }
  let output=await sharp(expected).tint('#318375').png().toBuffer();
  const provider={create:async(input,webhook,wait)=>{
-  assert.equal(input.quality,input.input_images.length===1?'high':'low');assert.equal(input.background,'transparent');assert.equal(input.output_format,'png');assert.equal(wait,false);
+  assert.equal(input.quality,'high');assert.equal(input.background,'transparent');assert.equal(input.output_format,'png');assert.equal(wait,false);
   const id=randomUUID();jobs.set(id,{input,hook:new URL(webhook)});return {id};
  },get:async()=>({status:'succeeded',output:'image'}),output:async()=>output,removeBackground:()=>assert.fail('Unexpected paid background removal')};
  const workflow=oneClickService(store,owner,draft,definition,master,provider);
@@ -44,6 +44,7 @@ test('paid Anbil creates two sheets from uncropped portraits, reuses the correct
  const sheetPixels=new Map();
  for(const [id,{input,hook}] of jobs){
   const sheet=records.get('media/'+hook.searchParams.get('id')+'.json'),role=sheet.characterSheet.role;
+  assert.match(input.prompt,/Remove every bindi, tilak/);
   assert.equal(sheet.characterSheet.source,savedReferences[role].id);
   assert.equal(input.input_images.length,1);
   const source=sharp(Buffer.from(input.input_images[0].split(',')[1],'base64'));
@@ -65,7 +66,8 @@ test('paid Anbil creates two sheets from uncropped portraits, reuses the correct
   const spec=sheetSpec(definition,scene,master,draft.payload);
   assert.match(input.prompt,/face, ears, neck, chest, arms and hands/);
   assert.match(input.prompt,/Keep the clothing exactly as painted in Picture 1/);
-  assert.equal(input.input_images.length,1+spec.refs.length);
+  assert.equal(input.input_images.length,1+spec.refs.length+Number(!!spec.faceDetail));
+  if(spec.faceDetail){assert.match(input.prompt,/enlarged detail of Picture 1/);assert.equal((await sharp(Buffer.from(input.input_images.at(-1).split(',')[1],'base64')).metadata()).format,'png');}
   assert.deepEqual(Buffer.from(input.input_images[0].split(',')[1],'base64'),await readFile('public'+spec.sample));
   for(const [i,{role}] of spec.refs.entries()){
    assert.ok(input.prompt.includes('Picture '+(i+2)+' supplies the real '+role));
@@ -177,6 +179,13 @@ test('every editable template uses the same isolated role sheets, scene-specific
   for(const job of jobs.slice(roles.length)){
    const scene=batch.scenes.find(s=>s.id===job.hook.get('id')),slot=slots.find(s=>s.slot===scene.slot);
    const sample=await readFile('public'+scene.sample),inputs=job.input.input_images.map(url=>Buffer.from(url.split(',')[1],'base64'));
+   if(scene.faceDetail){assert.match(job.input.prompt,/enlarged detail of Picture 1/);assert.equal((await sharp(inputs.pop()).metadata()).format,'png');}
+   const roles=sceneRoles(definition,slot);
+   for(const prompt of [scene.prompt,job.input.prompt]){
+    assert.equal(prompt.includes("bride's entire hairstyle"),roles.includes('bride'));
+    assert.equal(prompt.includes("groom's haircut"),roles.includes('groom'));
+    assert.match(prompt,/pupils.*gaze target/);assert.match(prompt,/Never transfer a bindi/);
+   }
    assert.deepEqual(inputs,[sample,...sceneRoles(definition,slot).map(r=>sheetBytes.get(r))],definition.id+'/'+slot.slot);
    if(slot.direction)assert.ok(job.input.prompt.includes(slot.direction));
    if(slot.slot==='child')assert.ok(job.input.prompt.includes("real child's identity"));

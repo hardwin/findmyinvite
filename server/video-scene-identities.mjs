@@ -3,7 +3,7 @@ import {HttpError} from './core.mjs';
 import {sceneCreativeBrief} from '../shared/scene-uploads.mjs';
 import {sceneStyleDirection} from '../shared/scene-photo-art.mjs';
 
-export const ONE_CLICK_REVISION='role-character-sheets-v1';
+export const ONE_CLICK_REVISION='scene-gaze-and-styling-v2';
 
 export function oneClickScenePrompt(definition,slot,refs){
  const scene=sceneCreativeBrief(definition,{slot});
@@ -12,9 +12,10 @@ export function oneClickScenePrompt(definition,slot,refs){
   `Create the “${scene.label||slot}” scene for ${definition.name}. Picture 1 is the studio guide. Replace every studio person. Match its visual medium, lighting, pose, clothing, composition and crop.`,
   ...refs.map(({role},i)=>`Picture ${i+2} supplies the real ${role}'s identity. Both views on that sheet show the same person. Draw this person once, in the ${role}'s position in Picture 1.`),
   refs.length>1?'Keep their faces distinct. Match the placement of each person in Picture 1.':'Show only the one subject at their actual age and proportions.',
-  'Keep each customer recognisable through their face shape, eyes, brows, nose, mouth, hairline, hair texture and facial hair. Render the face, ears, neck, chest, arms and hands of each person with that person’s own complexion and undertone under the same scene light. Blend the jaw and body in the scene medium. Avoid pasted photographic heads and the studio characters’ facial features or skin colour.',
+  'Keep each customer recognisable through their face shape, eyes, brows, nose and mouth. Render the face, ears, neck, chest, arms and hands of each person with that person’s own complexion and undertone under the same scene light. Blend the jaw and body in the scene medium. Avoid pasted photographic heads and the studio characters’ facial features or skin colour.',
   'Keep the clothing exactly as painted in Picture 1, including colours, patterns and accessories. Discard clothes and surroundings from the customer references.',
-  sceneStyleDirection('Picture 1'),
+  sceneStyleDirection('Picture 1',refs.map(r=>r.role)),
+  scene.faceDetail&&`Picture ${refs.length+2} is an enlarged detail of Picture 1. Use it to place pupils, hair and accessories. Recreate the single composition in Picture 1.`,
   definition.artDirection,
   scene.wardrobe,
   scene.direction?.replace('Use the enlarged drawing to compare each eye line.',''),

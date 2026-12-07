@@ -44,7 +44,7 @@ export function sceneUploadPrompt(definition,scene,hasReference,names={}){
  const brief=sceneCreativeBrief(definition,scene);
  return [
   'Create one illustration for the “'+scene.label+'” scene of '+definition.name+'. Show only the '+subject+'.',
-  hasReference?'Edit the original illustration in place. It is the first attachment when supplied separately, and the large drawing labeled Style sample on the prepared sheet. Preserve that drawing’s framing and aspect ratio. '+sceneStyleDirection('the Style sample'):'Match the invitation illustration style and scene framing. Omit clothing and accessories from the customer photos.',
+  hasReference?'Edit the original illustration in place. It is the first attachment when supplied separately, and the large drawing labeled Style sample on the prepared sheet. Preserve that drawing’s framing and aspect ratio. '+sceneStyleDirection('the Style sample',roles):'Match the invitation illustration style and scene framing. Omit clothing and accessories from the customer photos.',
   definition.artDirection,
   hasReference&&brief.wardrobe,
   hasReference&&brief.direction,

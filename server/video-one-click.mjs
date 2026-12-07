@@ -47,7 +47,7 @@ export function oneClickService(store,owner,draft,definition,master,provider){
    }
    const sha256=hash(bytes),path=base+scene.id+'/sheet-v'+SCENE_SHEET_REVISION+'-'+sha256+'.png';
    try{await store.putBytes(path,bytes,'image/png');}catch(error){if(hash(await store.bytes(path))!==sha256)throw error;}
-   const generation={prompt:oneClickScenePrompt(definition,scene.slot,scene.refs),refs:scene.refs,
+   const generation={prompt:oneClickScenePrompt(definition,scene.slot,scene.refs),refs:scene.refs,...(scene.faceDetail?{faceDetail:scene.faceDetail}:{}),
     sheets:scene.refs.map(ref=>characterSheetRef(owner,draft.id,ref))};
    m={...m,id:scene.id,owner,invitationId:draft.id,key:path,durable:true,kind:'image',status:'ready',contentType:'image/png',bytes:bytes.length,sha256,
     sceneUpload:{templateId:definition.id,masterVersion:master.version,slot:scene.slot},sceneGeneration:{...generation,sample:scene.sample,revision:ONE_CLICK_REVISION}};
