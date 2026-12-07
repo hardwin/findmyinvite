@@ -35,6 +35,12 @@ couple layer is reused throughout the film; uploaded portraits are never public.
 - Built form checked at desktop and 390×844: field updates, validation, local draft,
   both ₹99 choices, sign-in gating, expanded preview playback and completed frame.
 - 640-pixel poster: 144,362 bytes. Heavy scene renderer loads only in personalisation.
+- Live checks found an intermittent video API cold-start timeout. Public catalog
+  and form handlers now load separately from private photo/render workflows;
+  a fresh-process regression prevents Sharp, Sandbox and generation imports on
+  the public path. All 68 targeted API, payment, visibility and sharing checks passed.
+- The production details page, both previews, music, all four form steps and
+  full 469-frame interactive playback were verified on the public domain.
 - Fresh paid AI-generation service run, real Razorpay charge and physical iPhone/
   Instagram tests were not completed. The browser was signed out; the provider
   credential remains in its production runtime. No broad env download was used.
