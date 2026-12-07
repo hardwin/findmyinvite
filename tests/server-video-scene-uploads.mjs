@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
+import {posix} from 'node:path';
+import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import sharp from 'sharp';
 import {randomUUID} from 'node:crypto';
 import {videoDefinition} from '../shared/video-personalization.mjs';
+import {oneClickScenePrompt} from '../server/video-scene-identities.mjs';
+import {sheetSpec} from '../server/video-scene-sheet.mjs';
 import {sceneUploadPrompt,uploadedEveryScene,uploadScenes} from '../shared/scene-uploads.mjs';
 import {photoCutout} from '../server/video-photo-cutout.mjs';
 import {validateSceneUpload,saveSceneSource} from '../server/video-scene-upload.mjs';
@@ -88,4 +92,23 @@ test('a retried upload reuses its durable source and rejects a matching pending 
  draft.payload.pending.groomPortrait={id:first.id};
  await assert.rejects(save('umbrellaBride'),/Groom portrait/);
  assert.equal(records.size,1);
+});
+
+
+test('a new template supplies its own brief and artwork to DIY and paid generation through data alone',async()=>{
+ const scene={slot:'arrival',label:'Arrival',people:['groom','bride'],reference:'/assets/video-scenes/new-film/assets/ref-arrival.webp',
+  direction:'Groom on screen right in profile.',wardrobe:'Bride in a cobalt jacket with silver buttons.'};
+ const design={id:'previously-unseen-design',name:'Evening arrival',artDirection:'Render in textured gouache.',photoSlots:[scene]};
+ const references={bride:{id:randomUUID()},groom:{id:randomUUID()}};
+ const spec=sheetSpec(design,scene,{version:1},{references});
+ assert.equal(spec.sample,scene.reference);
+ const {functions}=JSON.parse(await readFile('vercel.json','utf8'));
+ for(const fn of ['api/video-personalise.mjs','api/video-characters.mjs'])assert.ok(posix.matchesGlob('public'+spec.sample,functions[fn].includeFiles),fn);
+ assert.deepEqual(spec.refs,[{role:'groom',id:references.groom.id},{role:'bride',id:references.bride.id}]);
+ const paid=oneClickScenePrompt(design,scene.slot,spec.refs);
+ for(const prompt of [spec.prompt,paid]){
+  for(const detail of [design.name,scene.label,design.artDirection,scene.wardrobe,scene.direction])assert.ok(prompt.includes(detail),detail);
+ }
+ assert.match(paid,/Picture 2 supplies the real groom/);
+ assert.match(paid,/Picture 3 supplies the real bride/);
 });

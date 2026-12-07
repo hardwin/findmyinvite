@@ -13,6 +13,6 @@ export const WERE_NEXT_DEFINITION={
  defaults:{...WERE_NEXT_SOURCE,weddingDate:'',photos:{},music:{mode:'library',id:'were-next-original'}},
  example:{...WERE_NEXT_SOURCE,photos:{},music:{mode:'library',id:'were-next-original'}},
  fieldScene:{opening:'opening',reveal:'reveal',dateHeading:'date',weddingDate:'date'},
- photoSlots:[{slot:'opening',label:'Opening couple photo',scene:'opening'},{slot:'reveal',label:'Reveal couple photo',scene:'reveal'}],
+ photoSlots:[{slot:'opening',people:['bride','groom'],label:'Opening couple photo',scene:'opening'},{slot:'reveal',people:['bride','groom'],label:'Reveal couple photo',scene:'reveal'}],
  duration:10,kind:'page'
 };

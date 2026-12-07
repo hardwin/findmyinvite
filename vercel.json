@@ -62,12 +62,12 @@
     "api/video-personalise.mjs": {
       "maxDuration": 300,
       "memory": 1024,
-      "includeFiles": "public/assets/{video-masters/{*/{Tinos*,*.json},{temple*,kerala*}/**/*.png},video-scenes/{v1/editor/*.js,*/content.js,*/assets/{*_{cutout,print}-*,couple*},v1/web/*/page/assets/img/{c_*,couple,bride,groom,baby,blue/baby}.*},music-library/*}"
+      "includeFiles": "public/assets/{video-masters/{*/{Tinos*,*.json},{temple*,kerala*}/**/*.png},video-scenes/{v1/editor/*.js,*/content.js,*/assets/{*_{cutout,print}-*,couple*,ref-*},v1/web/*/page/assets/img/{c_*,couple,bride,groom,baby,blue/baby}.*},music-library/*}"
     },
     "api/video-characters.mjs": {
       "maxDuration": 300,
       "memory": 1024,
-      "includeFiles": "public/assets/{video-masters/{temple-v1/{*.json,**/*.png},film-anbil*/*.json,kerala-c*/{bride,groom,couple*}.png},video-scenes/{*/character-poses.json,*/assets/{*_{cutout,print}-*,couple*},v1/web/**/img/{c_*,couple,bride,groom,baby,blue/baby}.*}}"
+      "includeFiles": "public/assets/{video-masters/{temple-v1/{*.json,**/*.png},film-anbil*/*.json,kerala-c*/{bride,groom,couple*}.png},video-scenes/{*/character-poses.json,*/assets/{*_{cutout,print}-*,couple*,ref-*},v1/web/**/img/{c_*,couple,bride,groom,baby,blue/baby}.*}}"
     }
   },
   "crons": [

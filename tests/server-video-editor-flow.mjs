@@ -1,9 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {VIDEO_STEP_IDS,VIDEO_FORM_VERSION,videoStepId,legacyVideoStep,personalPhotosSelected,hasLegacyPhotos,selectedReferenceMode,activeVideoContent,activePending,videoRenderChanged} from '../shared/video-editor-flow.mjs';
+import {VIDEO_STEP_IDS,VIDEO_FORM_VERSION,videoEditorForm,videoStepId,legacyVideoStep,personalPhotosSelected,hasLegacyPhotos,selectedReferenceMode,activeVideoContent,activePending,videoRenderChanged} from '../shared/video-editor-flow.mjs';
 import {TEMPLE_DEFAULTS,TEMPLE_FORM} from '../shared/temple-video.mjs';
-import {normalizeVideoContent,VIDEO_FORM} from '../shared/video-personalization.mjs';
+import {VIDEO_CATALOG} from '../shared/video-catalog.mjs';
+import {uploadScenes} from '../shared/scene-uploads.mjs';
+import {formErrors} from '../shared/template-forms.mjs';
+import {WEDDING_BELLS_ID} from '../shared/wedding-bells-video.mjs';
+import {videoDefinition,normalizeVideoContent,VIDEO_FORM} from '../shared/video-personalization.mjs';
 test('scene sections and old numeric bookmarks resume the corresponding section without changing purchase or photos',()=>{
  assert.deepEqual(TEMPLE_FORM.steps.map(s=>s.id),['title','invitation','groom','bride','parents','ceremony','venue','reception','hosts','closing','music','review']);
  const mapped=['title','groom','review','parents','ceremony','hosts','music','review'];
@@ -76,3 +80,23 @@ test('account recovery and photo off/on preserve render identity despite JSON ke
 });
 
 test('reverting a character retains saved assets and music but removes it and stale joint art from composition',()=>{const content={photos:{groom:{id:'g'},bride:{id:'b'},couple:{id:'c'}},music:{mode:'library',id:'canon'}};const active=activeVideoContent(content,true,['groom']);assert.deepEqual(active.photos,{bride:{id:'b'}});assert.equal(active.music,content.music);assert.equal(Object.keys(content.photos).length,3);assert.deepEqual(activeVideoContent(content,true,['groom','bride']).photos,{});});
+
+
+test('all video definitions inherit the same form navigation, required fields and photo capability',()=>{
+ const designs=[...VIDEO_CATALOG,videoDefinition('temple-v1'),videoDefinition('kerala-christian-v1'),videoDefinition(WEDDING_BELLS_ID),videoDefinition('film-oonjal-v1',3)];
+ for(const design of designs){
+  const count=uploadScenes(design).length,form=videoEditorForm(design.form,count);
+  assert.equal(form.steps.filter(s=>s.id==='characters').length,count?1:0,design.id);
+  assert.deepEqual(form.steps.flatMap(s=>s.questions),design.form.steps.flatMap(s=>s.questions),design.id);
+  const ids=form.steps.map(s=>s.id);
+  assert.equal(new Set(ids).size,ids.length,design.id);
+  for(const id of ids)assert.equal(videoStepId({formVersion:VIDEO_FORM_VERSION,formStepId:id},null,ids),id,design.id);
+  const [shown,hidden]=form.steps.flatMap(s=>s.questions);
+  if(!hidden)continue;
+  const live=videoEditorForm(design.form,count,{visible:{[hidden.path]:false},required:[shown.path]});
+  assert.ok(!live.steps.flatMap(s=>s.questions).some(q=>q.path===hidden.path),design.id);
+  const errors=formErrors(live,{});
+  assert.ok(errors[shown.path],design.id);
+  assert.equal(errors[hidden.path],undefined,design.id);
+ }
+});

@@ -42,7 +42,7 @@ import {VideoCheckout,VideoPromo} from './VideoCheckout';
 import {useCheckoutPurchase} from './BlackFridayOffer';
 import {checkoutVideo,applyVideoPromo,switchVideoPromoPlan,videoPurchase,paidPhotoPlan,photoQuote,type VideoPurchase,type PhotoPlan} from './checkout';
 import {FloatingPreview} from './FloatingPreview';
-import {VIDEO_FORM_VERSION,videoStepId,legacyVideoStep,activeVideoContent,activePending,videoRenderChanged} from '../../shared/video-editor-flow.mjs';
+import {VIDEO_FORM_VERSION,videoEditorForm,videoStepId,legacyVideoStep,activeVideoContent,activePending,videoRenderChanged} from '../../shared/video-editor-flow.mjs';
 import './video-personalise.css';
 type SceneRules={duration:number;chapters:{id:string;label:string;loop:number[];show:number}[];visible:Record<string,boolean>;required:string[]};
 type VideoQuestion={path:string;label:string;type:string;required:boolean;maxLength:number;options?:string[];optionLabels?:Record<string,string>;scene?:string};
@@ -83,11 +83,7 @@ function VideoEditor(){
  const acceptRules=(rules:SceneRules|undefined)=>{if(rules)setRuntimeRules(old=>JSON.stringify(old)===JSON.stringify(rules)?old:rules);};
  const baseForm=definition?.form||(videoDefinition() as EditorDefinition).form;
  const photoSlots:{slot:string;label:string;scene?:string}[]=definition?uploadScenes(definition):[];
- const VIDEO_FORM=useMemo(()=>{
-  const steps=baseForm.steps.map(s=>runtimeRules?{...s,questions:s.questions.filter(q=>runtimeRules.visible[q.path]!==false).map(q=>({...q,required:runtimeRules.required.includes(q.path)}))}:s);
-  if(photoSlots.length&&!steps.some(s=>s.id==='characters'))steps.splice(steps.findIndex(s=>s.id==='review'),0,{id:'characters',title:'Photos',questions:[]});
-  return {...baseForm,steps};
- },[baseForm,runtimeRules,photoSlots.length]),VIDEO_DEFAULTS=definition?.defaults||videoDefinition().defaults;
+ const VIDEO_FORM=useMemo(()=>videoEditorForm(baseForm,photoSlots.length,runtimeRules),[baseForm,runtimeRules,photoSlots.length]),VIDEO_DEFAULTS=definition?.defaults||videoDefinition().defaults;
  const [config,setConfig]=useState<{templateCode?:string;microDescription?:string;master:VideoMasterManifest;ready:boolean;localUploads:boolean;musicTracks:{id:string;title:string}[];defaults:Record<string,any>}|null>(null),[content,setContent]=useState<VideoPersonalization>(structuredClone(VIDEO_DEFAULTS) as VideoPersonalization),[step,setStep]=useState(0),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[signin,setSignin]=useState(false),[frame,setFrame]=useState(102),[playing,setPlaying]=useState(false),[loop,setLoop]=useState(false),[previewError,setPreviewError]=useState(''),[previewReady,setPreviewReady]=useState(false),[job,setJob]=useState<VideoRenderJob|null>(null),[jobContent,setJobContent]=useState(''),[checked,setChecked]=useState(false),[owner,setOwner]=useState(assistedOrder()?'assist:'+assistedOrder():readSession()?.user.id||'guest'),[photoURLs,setPhotoURLs]=useState<Record<string,{url:string;mode:string}>>({}),[pending,setPending]=useState<Record<string,{id:string;mode:'frame'|'cutout'|'illustration';optionId?:string;url:string;originalUrl:string;error?:string;prepared?:boolean;localId?:string}>>({});
  const [invitationId,setInvitationId]=useState(''),[savedPurchase,setPurchase]=useState<VideoPurchase|null>(null);
  const purchase=useCheckoutPurchase(templateId,savedPurchase);

@@ -1,6 +1,16 @@
 import {TEMPLE_FORM} from './temple-video.mjs';
 export const VIDEO_FORM_VERSION=3;
 export const VIDEO_STEP_IDS=TEMPLE_FORM.steps.map(step=>step.id);
+// All video editors use the same form behavior with the fields and order authored by the design.
+/** @template {{steps: any[]}} Form @param {Form} form @param {number} photoCount @param {{visible: Record<string,boolean>, required:string[]}|null} rules @returns {Form} */
+export function videoEditorForm(form,photoCount,rules=null){
+ const steps=form.steps.map(step=>rules?{...step,questions:step.questions.filter(q=>rules.visible[q.path]!==false).map(q=>({...q,required:rules.required.includes(q.path)}))}:step);
+ if(photoCount&&!steps.some(s=>s.id==='characters')){
+  const review=steps.findIndex(s=>s.id==='review');
+  steps.splice(review<0?steps.length:review,0,{id:'characters',title:'Photos',questions:[]});
+ }
+ return {...form,steps};
+}
 const versionTwoSteps=['title','names','parents','events','closing','music','review'];
 const oldSteps=['title','names','photos','parents','events','closing','music','review'];
 /** @param {any} payload @param {string|null} requested @param {string[]} stepIds @returns {string} */
@@ -11,10 +21,10 @@ export function videoStepId(payload={},requested=null,stepIds=VIDEO_STEP_IDS){
  if(!id)id=payload.formStepId||(payload.formVersion===2?versionTwoSteps:oldSteps)[payload.step??0];
  if(id==='photos')id='review';
  if(stepIds.includes('groom')){
-  if(id==='names')id='groom';
-  if(id==='events')id='ceremony';
+  if(id==='names'&&!stepIds.includes('names'))id='groom';
+  if(id==='events'&&!stepIds.includes('events'))id='ceremony';
   // The old Closing section started with inviting families (scene 9).
-  if(id==='closing'&&(numeric||!requested&&!(payload.formVersion>=3)))id='hosts';
+  if(id==='closing'&&stepIds.includes('hosts')&&(numeric||!requested&&!(payload.formVersion>=3)))id='hosts';
  }
  return stepIds.includes(String(id))?String(id):stepIds[0];
 }

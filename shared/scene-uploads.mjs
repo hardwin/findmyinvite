@@ -1,5 +1,5 @@
 import inventory from '../public/assets/video-scenes/anbil-avan-v1/character-poses.json' with {type:'json'};
-import {ANBIL_AVAN_DEFAULT_ART} from './anbil-avan-video.mjs';
+import {ANBIL_AVAN_ID,ANBIL_AVAN_DEFAULT_ART} from './anbil-avan-video.mjs';
 import {likenessTraits,sceneAnatomyNegative,sceneReferencePath,sceneStyleDirection,sceneStyleNegative} from './scene-photo-art.mjs';
 import {PHOTO_SLOTS} from './video-personalization.mjs';
 
@@ -17,17 +17,23 @@ export function studioCoupleLayer(templateId,master){
 export function uploadReference(definition,slot,master){
  const explicit=definition.photoSlots?.find(p=>p.slot===slot)?.reference;if(explicit)return explicit;
  if(slot==='couple'&&definition.id==='kerala-christian-v1')return keralaCoupleSample.path;
- if(definition.characterProfile&&Object.hasOwn(inventory,slot))return (ANBIL_AVAN_DEFAULT_ART[slot]||inventory[slot]).path;
+ if(definition.id===ANBIL_AVAN_ID&&Object.hasOwn(inventory,slot))return (ANBIL_AVAN_DEFAULT_ART[slot]||inventory[slot]).path;
  const path=sceneReferencePath(definition,slot);
  return path?.startsWith('master:')?master?.assets[path.slice(7)]?.path:path;
 }
 
+// The same creative brief feeds DIY and paid prompts. Older designs keep pose data in a character profile.
+export function sceneCreativeBrief(definition,scene){
+ const authored=definition.photoSlots?.find(s=>s.slot===scene.slot);
+ const pose=definition.characterProfile?.poses?.find(p=>p.slot===scene.slot);
+ return {...authored,...scene,...pose};
+}
+
 export function sceneRoles(definition,scene){
- const people=definition.characterProfile?.poses.find(p=>p.slot===scene.slot)?.people||scene.people;
+ const people=sceneCreativeBrief(definition,scene).people;
  if(people)return people;
  if(['bride','groom','child'].includes(scene.slot))return [scene.slot];
- if(definition.design==='oonjal'&&scene.slot==='swing')return ['bride'];
- if(['couple','opening','reveal'].includes(scene.slot))return ['bride','groom'];
+ if(scene.slot==='couple')return ['bride','groom'];
  return [];
 }
 export function sceneSubject(definition,scene,names={}){
@@ -35,11 +41,13 @@ export function sceneSubject(definition,scene,names={}){
 }
 export function sceneUploadPrompt(definition,scene,hasReference,names={}){
  const roles=sceneRoles(definition,scene),subject=sceneSubject(definition,scene,names);
- const direction=definition.characterProfile?.poses.find(p=>p.slot===scene.slot)?.direction||scene.direction;
+ const brief=sceneCreativeBrief(definition,scene);
  return [
   'Create one illustration for the “'+scene.label+'” scene of '+definition.name+'. Show only the '+subject+'.',
   hasReference?'Edit the original illustration in place. It is the first attachment when supplied separately, and the large drawing labeled Style sample on the prepared sheet. Preserve that drawing’s framing and aspect ratio. '+sceneStyleDirection('the Style sample'):'Match the invitation illustration style and scene framing. Omit clothing and accessories from the customer photos.',
-  hasReference&&direction,
+  definition.artDirection,
+  hasReference&&brief.wardrobe,
+  hasReference&&brief.direction,
   'Use the labeled '+(roles.length?roles.join(' and ')+' reference photos':'personal photo')+' only for '+likenessTraits+'.'+(roles.length===2?' Keep each face with its person.':'')+(hasReference&&roles.length?' If using individual photos, attach the style sample first, then '+roles.map(role=>'the '+role+' photo').join(', then ')+'.':''),
   hasReference?sceneStyleNegative:sceneAnatomyNegative,
   'Draw the complete visible figures and held props. Return only the finished illustration as a single transparent PNG, without the reference panels, labels, instructions or scenery.'

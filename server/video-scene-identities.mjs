@@ -1,21 +1,23 @@
 import sharp from 'sharp';
 import {HttpError} from './core.mjs';
+import {sceneCreativeBrief} from '../shared/scene-uploads.mjs';
 import {sceneStyleDirection} from '../shared/scene-photo-art.mjs';
 
 export const ONE_CLICK_REVISION='role-character-sheets-v1';
 
 export function oneClickScenePrompt(definition,slot,refs){
- const scene=definition.characterProfile?.poses.find(s=>s.slot===slot)||definition.photoSlots?.find(s=>s.slot===slot);
+ const scene=sceneCreativeBrief(definition,{slot});
  if(!refs.length)throw new HttpError(409,'This scene needs a configured character role.');
  return [
-  `Create the “${scene?.label||slot}” scene for ${definition.name}. Picture 1 is the studio guide. Replace every studio person. Match its visual medium, lighting, pose, clothing, composition and crop.`,
+  `Create the “${scene.label||slot}” scene for ${definition.name}. Picture 1 is the studio guide. Replace every studio person. Match its visual medium, lighting, pose, clothing, composition and crop.`,
   ...refs.map(({role},i)=>`Picture ${i+2} supplies the real ${role}'s identity. Both views on that sheet show the same person. Draw this person once, in the ${role}'s position in Picture 1.`),
   refs.length>1?'Keep their faces distinct. Match the placement of each person in Picture 1.':'Show only the one subject at their actual age and proportions.',
   'Keep each customer recognisable through their face shape, eyes, brows, nose, mouth, hairline, hair texture and facial hair. Render the face, ears, neck, chest, arms and hands of each person with that person’s own complexion and undertone under the same scene light. Blend the jaw and body in the scene medium. Avoid pasted photographic heads and the studio characters’ facial features or skin colour.',
   'Keep the clothing exactly as painted in Picture 1, including colours, patterns and accessories. Discard clothes and surroundings from the customer references.',
   sceneStyleDirection('Picture 1'),
-  scene?.wardrobe,
-  scene?.direction?.replace('Use the enlarged drawing to compare each eye line.',''),
+  definition.artDirection,
+  scene.wardrobe,
+  scene.direction?.replace('Use the enlarged drawing to compare each eye line.',''),
   'Keep the head sizes, hands, props, framing and overlap of the studio guide. Return one finished scene layer with transparent pixels outside the artwork.'
  ].filter(Boolean).join('\n\n');
 }

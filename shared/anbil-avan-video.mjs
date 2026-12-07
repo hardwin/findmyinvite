@@ -80,6 +80,7 @@ export const posesForIdentity=identity=>ANBIL_AVAN_CHARACTER_PROFILE.poses.filte
 const question=(path,label,maxLength,type='text',scene)=>({path,label,type,required:true,maxLength,...(scene?{scene}:{})});
 export const ANBIL_AVAN_DEFINITION=freeze({
  id:ANBIL_AVAN_ID,design:ANBIL_AVAN_DESIGN,name:'Anbil Avan',collection:'INVITATION VIDEOS',
+ artDirection:'Use the soft painterly 2D brushwork of the Anbil Avan studio scene throughout the figures.',
  description:'Your illustrated love story, with your names, wedding and reception.',filename:'anbil-avan-invitation.mp4',
  form:{version:1,title:'Personalise Anbil Avan',steps:[
   {id:'couple',title:'The couple',scene:'bride',questions:[question('bride','Bride’s name',32,'text','bride'),question('groom','Groom’s name',32,'text','groom')]},

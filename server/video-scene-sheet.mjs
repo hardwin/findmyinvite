@@ -1,7 +1,7 @@
 import sharp from 'sharp';
 import {readFile} from 'node:fs/promises';
 import {HttpError} from './core.mjs';
-import {sceneRoles,sceneUploadPrompt,uploadReference} from '../shared/scene-uploads.mjs';
+import {sceneCreativeBrief,sceneRoles,sceneUploadPrompt,uploadReference} from '../shared/scene-uploads.mjs';
 
 export const SCENE_SHEET_REVISION=2;
 
@@ -13,7 +13,7 @@ export function sheetSpec(definition,scene,master,payload){
   return {role,id};
  });
  if(!sample)throw new HttpError(409,'This scene has no style sample.');
- const faceDetail=definition.characterProfile?.poses.find(p=>p.slot===scene.slot)?.faceDetail||scene.faceDetail;
+ const faceDetail=sceneCreativeBrief(definition,scene).faceDetail;
  return {slot:scene.slot,refs,sample,prompt:sceneUploadPrompt(definition,scene,true,payload.content),revision:SCENE_SHEET_REVISION,...(faceDetail?{faceDetail}:{})};
 }
 const escaped=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');

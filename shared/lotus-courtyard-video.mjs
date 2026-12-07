@@ -9,6 +9,7 @@ export const LOTUS_MUSIC=Object.freeze({mode:'library',id:LOTUS_MUSIC_ID});
 const q=(path,label,maxLength,type='text',scene)=>({path,label,maxLength,type,required:true,...(scene?{scene}:{})});
 export const LOTUS_DEFINITION={
  id:LOTUS_ID,design:'lotus-courtyard',name:'Lotus Courtyard',collection:'INVITATION VIDEOS',
+ artDirection:'Match the dimensional character rendering, soft light and silk fabric of the Lotus Courtyard studio scene.',
  description:'A garden reveal, a joyful lift, and your forever. Illustrated wedding invitation.',filename:'lotus-courtyard-invitation.mp4',kind:'page',duration:LOTUS_OUTPUT.duration,
  form:{version:1,title:'Personalise Lotus Courtyard',steps:[
   {id:'couple',title:'The couple',scene:'bride',questions:[q('bride','Bride’s name',26,'text','bride'),q('groom','Groom’s name',26,'text','groom')]},

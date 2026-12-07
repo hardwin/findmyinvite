@@ -15755,6 +15755,7 @@ export const VIDEO_CATALOG = [
       },
       {
         "slot": "swing",
+        "people": ["bride"],
         "label": "Swing",
         "field": "photoSwingId",
         "box": "photoSwingBox",
