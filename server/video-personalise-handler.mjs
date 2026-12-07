@@ -16,6 +16,7 @@ import {uploadScenes} from '../shared/scene-uploads.mjs';
 import {oneClickService} from '../server/video-one-click.mjs';
 import {sheetSpec,sceneSheet} from '../server/video-scene-sheet.mjs';
 import {photoCutout,requireTransparentScene} from '../server/video-photo-cutout.mjs';
+import {savedReviewPreview} from '../server/video-review-preview.mjs';
 import {validateSceneUpload,saveSceneSource} from '../server/video-scene-upload.mjs';
 import {SCENE_PNG_UPLOAD_BYTES} from '../shared/template-image.mjs';
 import {uploadSignature} from './video-upload-signature.mjs';
@@ -102,7 +103,7 @@ export default async function handler(req,res){const store=videoStore(),service=
    res.setHeader('Cache-Control','private, no-store');res.setHeader('Content-Type','image/png');
    res.setHeader('X-Scene-Prompt',encodeURIComponent(spec.prompt));return res.end(bytes);
   }
-  if(action==='oneclick-status')return respond(res,200,await workflow.status());
+  if(action==='oneclick-status')return respond(res,200,await workflow.status(undefined,new Set((q.get('knownPreviews')||'').split(','))));
   if(action==='oneclick-original')return respond(res,200,await workflow.keepOriginal(b.slot));
   if(action==='oneclick-approve')return respond(res,200,await workflow.approve());
   if(['oneclick-start','oneclick-resume','oneclick-retry'].includes(action)){
@@ -181,6 +182,10 @@ export default async function handler(req,res){const store=videoStore(),service=
   method(req,['GET']);let key,type,size;
   if(action==='download'){const j=await service.job(user.id,q.get('id'));if(j.status!=='ready')throw new HttpError(409,'Video is not ready.');key=j.resultKey;type='video/mp4';size=j.bytes;res.setHeader('Content-Disposition','attachment; filename="'+videoDefinition(j.templateId).filename+'"');}
   else{const m=await service.media(user.id,q.get('id'));if(m.status!=='ready')throw new HttpError(404,'Media not ready.');
+   if(q.get('review')==='1'){
+    if(!m.sceneUpload||!m.sceneGeneration||!m.cutoutKey)throw new HttpError(404,'Scene preview unavailable.');
+    return respond(res,200,{preview:await savedReviewPreview(store,m)});
+   }
    const cutout=q.get('cutout')==='1',preview=!cutout&&q.get('preview')==='1'&&m.previewKey;
    key=cutout?m.cutoutKey:preview?m.previewKey:m.key;if(!key)throw new HttpError(404,'Cutout not ready.');
    type=cutout?'image/png':preview?m.previewContentType:m.contentType;

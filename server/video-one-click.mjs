@@ -86,7 +86,7 @@ export function oneClickService(store,owner,draft,definition,master,provider){
    }
   }
  }
- async function status(row){
+ async function status(row,knownPreviews=new Set()){
   row??=await read();if(!row)return {started:false,approved:false,scenes:[]};
   const sheetRows=new Map();
   const scenes=await Promise.all(row.value.scenes.map(async s=>{
@@ -94,7 +94,10 @@ export function oneClickService(store,owner,draft,definition,master,provider){
    const m=(await store.read('media/'+s.id+'.json'))?.value;
    const job=m?.cutoutRequest,preparationFailed=m?.status==='preparation-failed';
    const item={slot:s.slot,id:s.id,retryable:false};
-   if(m?.cutoutKey)return {...item,state:'ready'};
+   if(m?.cutoutKey){
+    const preview=m.owner===owner&&m.invitationId===draft.id&&!knownPreviews.has(s.id)&&m.reviewPreview;
+    return {...item,state:'ready',...(preview?{preview}:{})};
+   }
    if(m?.sceneGeneration?.sheets){
     const sheets=await Promise.all(m.sceneGeneration.sheets.map(ref=>{
      if(!sheetRows.has(ref.id))sheetRows.set(ref.id,store.read('media/'+ref.id+'.json'));

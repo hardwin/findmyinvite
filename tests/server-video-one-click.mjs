@@ -80,6 +80,13 @@ test('paid Anbil creates two sheets from uncropped portraits, reuses the correct
  const [retryId,retryJob]=[...jobs.entries()].at(-1);
  await finishSceneCallback(store,first.id,retryJob.hook.searchParams.get('attempt'),retryId,provider);
  await workflow.process(batch);assert.equal(jobs.size,12);
+ const ready=await workflow.status();
+ for(const scene of ready.scenes){
+  const preview=await sharp(Buffer.from(scene.preview.split(',')[1],'base64')).metadata();
+  assert.equal(preview.format,'webp');assert.ok(preview.width<=384&&preview.height<=384);
+ }
+ const known=await workflow.status(undefined,new Set([first.id]));
+ assert.equal(known.scenes[0].preview,undefined);assert.ok(known.scenes[1].preview);
  const photos=Object.fromEntries(batch.scenes.map(s=>[s.slot,{id:s.id,mode:'cutout',confirmed:true}]));
  await assert.rejects(workflow.requireApproved(photos),{status:409});assert.ok((await workflow.approve()).approved);
  await workflow.requireApproved(photos);await assert.rejects(workflow.requireApproved({}),{status:409});

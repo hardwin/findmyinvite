@@ -19,6 +19,7 @@ config.ready=true;config.localUploads=true;config.templateCode='FMI#0111';
 const bundle=await build({stdin:{loader:'tsx',resolveDir:process.cwd(),contents:`import './src/style.css';import './src/iteration2.css';import './src/discovery.css';import './src/glass-theme.css';import './src/storefront-density.css';import React from 'react';import{createRoot}from'react-dom/client';import Editor from './src/video/VideoPersonalise';createRoot(document.getElementById('app')).render(<Editor/>);`},bundle:true,write:false,platform:'browser',format:'iife',jsx:'automatic',loader:{'.css':'css'},define:{'process.env.NODE_ENV':'"production"'},external:['/assets/*'],outfile:'fixture.js',logLevel:'silent'});
 const resultPng=await sharp('public'+uploadReference(def,'openingCouple')).resize(240,320,{fit:'inside'}).modulate({saturation:.8}).png().toBuffer();
 const png=resultPng;
+const reviewPreview='data:image/webp;base64,'+(await sharp(png).webp().toBuffer()).toString('base64');
 const benchmark=process.env.FMI_SCENE_BENCHMARK;
 const legacy=benchmark?.startsWith('baseline');
 const benchmarkAlpha=benchmark?.endsWith('-alpha');
@@ -137,7 +138,7 @@ try{for(const width of (benchmark?[390]:[390,768,375,430,320,360])){
     return reply({started:generationStarted,approved,scenes:generationStarted?results.map((s,i)=>{
      if(i===0&&!retried)return {...s,state:'failed',retryable:true};
      if(i===2)return {...s,state:keptOriginal?'original':'failed',retryable:false,reason:'image-quality'};
-     return {...s,state:i===1||releaseImages?'ready':'queued'};
+     return {...s,state:i===1||releaseImages?'ready':'queued',...(releaseImages&&!(u.searchParams.get('knownPreviews')||'').split(',').includes(s.id)?{preview:reviewPreview}:{})};
     }):[]});
    }
    if(action==='scene-sheet'){
@@ -163,6 +164,7 @@ try{for(const width of (benchmark?[390]:[390,768,375,430,320,360])){
     if(state==='running')return reply({ready:false,started:true,failed:!holdFirst});
     return reply(state?{ready:true}:{ready:false,started:false});
    }
+   if(action==='media'&&u.searchParams.get('review')==='1'){calls.push('read-review-preview');return reply({preview:reviewPreview});}
    if(action==='media'){const ref=refBytes.get(u.searchParams.get('id'));if(ref)calls.push('read-reference');return route.fulfill({contentType:ref?.type||'image/png',body:ref?.bytes||ref||(u.searchParams.has('cutout')?resultPng:png)});}
    if(action==='render'){calls.push(action);return reply({id:'a'.repeat(64),status:'ready',download:'/api/video-personalise?action=download&id='+('a'.repeat(64)),expiresAt:new Date(Date.now()+86400000).toISOString()});}
    if(action==='delivery-link')return reply({path:'/download/video#fixture'});
@@ -269,16 +271,22 @@ try{for(const width of (benchmark?[390]:[390,768,375,430,320,360])){
    await page.getByRole('button',{name:'Use original for this scene'}).tap();
    await page.getByText('Original illustration selected for this scene.').waitFor();
    await footer.getByRole('button',{name:'Previous'}).tap();await footer.getByRole('button',{name:'Previous'}).tap();
+   const previewReads=calls.filter(v=>v==='read-review-preview').length;
+   assert.ok(previewReads>=1,'older ready scenes use the compact preview fallback');
    releaseImages=true;reloading=true;await page.reload();
    await page.getByRole('article',{name:def.photoSlots[0].label,exact:true}).waitFor();reloading=false;
    for(const scene of def.photoSlots.slice(0,-1)){
     await page.getByRole('article',{name:scene.label,exact:true}).waitFor();
     assert.equal(await page.locator('.vp-scene-upload').count(),1);
-    if(scene.slot!==results[2].slot)await page.getByRole('img',{name:scene.label+' personalised illustration',exact:true}).evaluate(img=>img.decode());
+    if(scene.slot!==results[2].slot){
+     const src=await page.getByRole('img',{name:scene.label+' personalised illustration',exact:true}).evaluate(async img=>{await img.decode();return img.src;});
+     assert.ok(src.startsWith('data:image/webp;base64,'));
+    }
     await nextScene.click();
    }
    await footer.getByRole('button',{name:'Approve illustrations'}).click();await page.locator('#video-confirm').waitFor();
    assert.ok(approved);assert.equal(calls.includes('render'),false);
+   assert.equal(calls.filter(v=>v==='read-review-preview').length,previewReads,'all ready scenes open without another media request');
    await page.locator('#video-confirm').check();await page.getByRole('button',{name:'Create my video'}).click();
    await page.getByRole('button',{name:'Download HD MP4',exact:true}).first().waitFor();
    assert.deepEqual(Object.keys(record.payload.content.photos).sort(),results.filter((_,i)=>i!==2).map(s=>s.slot).sort());

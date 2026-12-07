@@ -1,19 +1,21 @@
-import {useEffect,useRef,useState} from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import {Clock3,ImageOff,LoaderCircle} from 'lucide-react';
 import {interrupted,videoRequest} from './request';
-import {privateVideoFile} from './private-file';
 import {SceneReferences,type SceneReferencesMap} from './SceneReferences';
 import {SceneNavigation,SceneProgress} from './SceneNavigation';
-type Scene={slot:string;id:string;state:'queued'|'processing'|'ready'|'failed'|'original';retryable:boolean;reason?:string};
+type Scene={slot:string;id:string;state:'queued'|'processing'|'ready'|'failed'|'original';retryable:boolean;reason?:string;preview?:string};
 type Status={started:boolean;approved:boolean;scenes:Scene[]};
 type Props={invitationId:string;templateId:string;roles:string[];labels:Record<string,string>;samples:Record<string,string|undefined>;footer:HTMLElement|null;index:number;onIndex:(index:number)=>void;references:SceneReferencesMap;saveReference:(role:string,file:File)=>Promise<void>;save:()=>Promise<void>;onApproved:(scenes:Scene[])=>Promise<void>};
-function Preview({id,label,onLoad}:{id:string;label:string;onLoad:(id:string)=>void}){
- const [url,setUrl]=useState(''),[error,setError]=useState(false),[retry,setRetry]=useState(0);
- useEffect(()=>{let active=true,object='';setError(false);setUrl('');
-  void privateVideoFile('/api/video-personalise?action=media&cutout=1&id='+id).then(blob=>{if(active){object=URL.createObjectURL(blob);setUrl(object);}}).catch(()=>{if(active)setError(true);});
-  return ()=>{active=false;if(object)URL.revokeObjectURL(object);};
- },[id,retry]);
- return error?<><small>Couldn’t load this preview.</small><button type="button" onClick={()=>setRetry(n=>n+1)}>Reload image</button></>:url?<img src={url} alt={label} onLoad={()=>onLoad(id)} onError={()=>setError(true)}/>:<small>Loading image…</small>;
+function Preview({id,label,preview,onPreview,onLoad}:{id:string;label:string;preview?:string;onPreview:(id:string,url:string)=>void;onLoad:(id:string)=>void}){
+ const [error,setError]=useState(false),[retry,setRetry]=useState(0);
+ useEffect(()=>{if(preview&&!retry)return;
+  let active=true;setError(false);
+  void videoRequest<{preview:string}>('/api/video-personalise?action=media&review=1&id='+id).then(result=>{
+   if(active){onPreview(id,result.preview);setRetry(0);}
+  }).catch(()=>{if(active)setError(true);});
+  return ()=>{active=false;};
+ },[id,preview,retry,onPreview]);
+ return error?<><small>Couldn’t load this preview.</small><button type="button" onClick={()=>setRetry(n=>n+1)}>Reload image</button></>:preview?<img src={preview} alt={label} onLoad={()=>onLoad(id)} onError={()=>setError(true)}/>:<small>Loading image…</small>;
 }
 function failureMessage(reason?:string){
  if(reason==='character-sheet')return 'We couldn’t create a character sheet from one of your saved portraits.';
@@ -26,6 +28,15 @@ function failureMessage(reason?:string){
 export function OneClickPhotos(p:Props){
  const [batch,setBatch]=useState<Status>(),[actionPending,setActionPending]=useState(''),[error,setError]=useState(''),[reload,setReload]=useState(0);
  const acting=useRef(false),revision=useRef(0);
+ const previews=useRef(new Map<string,string>());
+ function applyStatus(status:Status){
+  for(const scene of status.scenes)if(scene.preview)previews.current.set(scene.id,scene.preview);
+  setBatch({...status,scenes:status.scenes.map(scene=>({...scene,preview:previews.current.get(scene.id)}))});
+ }
+ const rememberPreview=useCallback((id:string,url:string)=>{
+  previews.current.set(id,url);
+  setBatch(old=>old&&({...old,scenes:old.scenes.map(s=>s.id===id?{...s,preview:url}:s)}));
+ },[]);
  const busy=!!actionPending;
  const reviewKey='fmi-video-reviewed:'+p.invitationId;
  const [seen,setSeen]=useState<Record<string,boolean>>(()=>{try{return JSON.parse(localStorage.getItem(reviewKey)||'{}')||{};}catch{return {};}});
@@ -36,10 +47,10 @@ export function OneClickPhotos(p:Props){
   async function refresh(){
    const requested=revision.current;
    try{
-    const status=await videoRequest<Status>(endpoint+'status&'+new URLSearchParams(args));
+    const status=await videoRequest<Status>(endpoint+'status&'+new URLSearchParams({...args,knownPreviews:[...previews.current.keys()].join(',')}));
     if(!active)return;
     if(requested!==revision.current||acting.current){timer=setTimeout(refresh,3000);return;}
-    setBatch(status);setError('');
+    applyStatus(status);setError('');
     if(status.started&&status.scenes.some(s=>s.state==='processing'||s.state==='queued')){
      if(++checks%6===0)await videoRequest(endpoint+'resume',args);
      if(active)timer=setTimeout(refresh,3000);
@@ -52,7 +63,7 @@ export function OneClickPhotos(p:Props){
   if(acting.current)return;acting.current=true;revision.current++;setActionPending(action);setError('');
   try{
    if(action==='start')await p.save();
-   const next=await videoRequest<Status>(endpoint+action,{...args,slot});setBatch(next);
+   const next=await videoRequest<Status>(endpoint+action,{...args,slot});applyStatus(next);
    if(action==='approve')await p.onApproved(next.scenes);else setReload(n=>n+1);
   }catch(e){setError((e as Error).message);if(interrupted(e))setReload(n=>n+1);}finally{acting.current=false;revision.current++;setActionPending('');}
  }
@@ -69,7 +80,7 @@ export function OneClickPhotos(p:Props){
     <h3>{p.labels[scene.slot]}</h3>
     <div className="vp-image-choices">
      {p.samples[scene.slot]&&<figure><div className="vp-choice-art"><img alt={p.labels[scene.slot]+' original illustration'} src={p.samples[scene.slot]}/></div><figcaption>Original</figcaption></figure>}
-     {scene.state!=='original'&&<figure><div className="vp-choice-art">{scene.state==='ready'?<Preview key={scene.id} id={scene.id} label={p.labels[scene.slot]+' personalised illustration'} onLoad={id=>setSeen(prev=>prev[id]?prev:{...prev,[id]:true})}/>:<span className="vp-scene-status" role="status">{scene.state==='failed'?<ImageOff aria-hidden="true"/>:scene.state==='queued'?<Clock3 aria-hidden="true"/>:<LoaderCircle aria-hidden="true"/>}{scene.state==='failed'?'Illustration unavailable':scene.state==='queued'?'In the queue':'Creating illustration…'}</span>}</div><figcaption>Personalised</figcaption></figure>}
+     {scene.state!=='original'&&<figure><div className="vp-choice-art">{scene.state==='ready'?<Preview key={scene.id} id={scene.id} preview={scene.preview} onPreview={rememberPreview} label={p.labels[scene.slot]+' personalised illustration'} onLoad={id=>setSeen(prev=>prev[id]?prev:{...prev,[id]:true})}/>:<span className="vp-scene-status" role="status">{scene.state==='failed'?<ImageOff aria-hidden="true"/>:scene.state==='queued'?<Clock3 aria-hidden="true"/>:<LoaderCircle aria-hidden="true"/>}{scene.state==='failed'?'Illustration unavailable':scene.state==='queued'?'In the queue':'Creating illustration…'}</span>}</div><figcaption>Personalised</figcaption></figure>}
     </div>
     {scene.state==='original'&&<p>Original illustration selected for this scene.</p>}
     {scene.state==='queued'&&<p>We’ll create this illustration automatically when it’s your turn.</p>}

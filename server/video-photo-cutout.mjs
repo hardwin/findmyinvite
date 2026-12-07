@@ -8,6 +8,7 @@ import {HttpError} from './core.mjs';
 import {hash} from './video-personalise-store.mjs';
 import {replicateProvider} from './video-character-provider.mjs';
 import {oneClickPortraits} from './anbil-one-click.mjs';
+import {encodeReviewPreview} from './video-review-preview.mjs';
 
 export async function photoCutout(store,media,{start=false,retryFailed=true,sourceBytes,provider=replicateProvider(),onStart=async()=>{},createPrediction}={}){
  const recordKey='media/'+media.id+'.json',row=await store.read(recordKey),m=row?.value;
@@ -139,7 +140,8 @@ async function saveCutout(store,recordKey,m,png,attempt){
  const latest=await store.read(recordKey);
  if(latest.value.cutoutKey)return {ready:true};
  if(latest.value.cutoutRequest?.attempt!==attempt)return {ready:false};
- try{await store.save(recordKey,{...latest.value,cutoutKey:key,cutoutSha256:sha},{etag:latest.etag});}
+ const review=m.sceneGeneration&&m.sceneUpload?{reviewPreview:await encodeReviewPreview(png)}:{};
+ try{await store.save(recordKey,{...latest.value,cutoutKey:key,cutoutSha256:sha,...review},{etag:latest.etag});}
  catch(error){if(!(await store.read(recordKey))?.value.cutoutKey)throw error;}
  return {ready:true};
 }
