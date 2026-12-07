@@ -26,6 +26,6 @@ export function PhotoOptions({templateId,plan,purchase,busy,access,onSelect}:Pro
    </label>;
   })}
  </fieldset>;
- if(access&&selected)return <details className="vp-plan-change"><summary>Change photo option</summary>{choices}</details>;
+ if(access&&selected)return <details className="vp-plan-change"><summary>{plan==='oneclick'&&<strong>{selected.label}</strong>}<span>Change photo option</span></summary>{choices}</details>;
  return choices;
 }

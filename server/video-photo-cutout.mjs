@@ -29,7 +29,12 @@ export async function photoCutout(store,media,{start=false,retryFailed=true,sour
     return await saveCutout(store,recordKey,m,await sharp(original).rotate().png().toBuffer(),job.attempt);
    }
    await onStart();
-   const image=directPortraits?null:'data:'+m.contentType+';base64,'+(original||await store.bytes(m.key)).toString('base64');
+   let image;
+   if(m.characterSheet){
+    const photo=await sharp(await store.bytes(m.key),{limitInputPixels:16000000}).rotate()
+     .resize({width:1800,height:1800,fit:'inside',withoutEnlargement:true}).flatten({background:'white'}).jpeg({quality:94}).toBuffer();
+    image='data:image/jpeg;base64,'+photo.toString('base64');
+   }else if(!directPortraits)image='data:'+m.contentType+';base64,'+(original||await store.bytes(m.key)).toString('base64');
    const hook=callback(m.id,job.attempt);
    const inputs=directPortraits?await oneClickPortraits(store,m):[image];
    if(m.sceneGeneration?.sample){
@@ -38,7 +43,7 @@ export async function photoCutout(store,media,{start=false,retryFailed=true,sour
     inputs.unshift('data:'+type+';base64,'+(await readFile('public'+sample)).toString('base64'));
    }
    submitting=true;
-   const prediction=createPrediction?await createPrediction(image,hook):m.sceneGeneration?await provider.create({input_images:inputs,prompt:m.sceneGeneration.prompt,quality:'low',complexity:'low',aspect_ratio:'auto',background:'transparent',output_format:'png',number_of_images:1},hook,false):await provider.removeBackground(image,hook);
+   const prediction=createPrediction?await createPrediction(image,hook):m.sceneGeneration?await provider.create({input_images:inputs,prompt:m.sceneGeneration.prompt,quality:m.characterSheet?'high':'low',complexity:'low',aspect_ratio:m.characterSheet?'3:2':'auto',background:'transparent',output_format:'png',number_of_images:1},hook,false):await provider.removeBackground(image,hook);
    await setPrediction(store,recordKey,job.attempt,prediction.id);
   }catch(error){
    if(m.sceneGeneration&&submitting&&error.status===429){
@@ -148,7 +153,7 @@ export async function finishSceneCallback(store,id,attempt,predictionId,provider
  const key='media/'+id+'.json';
  await setPrediction(store,key,attempt,predictionId);
  const m=(await store.read(key))?.value;
- if(m?.sceneUpload&&!m.cutoutKey&&m.cutoutRequest?.attempt===attempt&&m.cutoutRequest.id===predictionId){
+ if((m?.sceneUpload||m?.characterSheet)&&!m.cutoutKey&&m.cutoutRequest?.attempt===attempt&&m.cutoutRequest.id===predictionId){
   await photoCutout(store,m,{provider});
  }
 }

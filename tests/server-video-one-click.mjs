@@ -9,7 +9,7 @@ import {oneClickService} from '../server/video-one-click.mjs';
 import {sheetSpec,SCENE_SHEET_REVISION} from '../server/video-scene-sheet.mjs';
 import {finishSceneCallback} from '../server/video-photo-cutout.mjs';
 
-test('paid Anbil scenes use one wardrobe reference and a separate photo for each person, and reject a returned studio original',async()=>{
+test('paid Anbil creates two sheets from uncropped portraits, reuses the correct sheets for nine scenes and rejects studio copies',async()=>{
  const records=new Map(),blobs=new Map(),jobs=new Map(),owner=randomUUID();
  const store={read:async key=>records.has(key)?{value:records.get(key),etag:records.get(key)}:null,
   save:async(key,value,{create,etag}={})=>{if(create?records.has(key):etag&&etag!==records.get(key))throw Error('Conflict');records.set(key,value);},
@@ -19,12 +19,12 @@ test('paid Anbil scenes use one wardrobe reference and a separate photo for each
  for(const role of ['bride','groom']){
   const id=randomUUID();
   records.set('media/'+id+'.json',{owner,invitationId:draft.id,kind:'image',status:'ready',key:id});
-  blobs.set(id,await sharp({create:{width:50,height:70,channels:3,background:role==='bride'?'red':'blue'}}).png().toBuffer());
+  blobs.set(id,await sharp({create:{width:50,height:135,channels:3,background:role==='bride'?'red':'blue'}}).png().toBuffer());
   draft.payload.references[role]={id};
  }
  let output=await sharp(expected).tint('#318375').png().toBuffer();
  const provider={create:async(input,webhook,wait)=>{
-  assert.equal(input.quality,'low');assert.equal(input.background,'transparent');assert.equal(input.output_format,'png');assert.equal(wait,false);
+  assert.equal(input.quality,input.input_images.length===1?'high':'low');assert.equal(input.background,'transparent');assert.equal(input.output_format,'png');assert.equal(wait,false);
   const id=randomUUID();jobs.set(id,{input,hook:new URL(webhook)});return {id};
  },get:async()=>({status:'succeeded',output:'image'}),output:async()=>output,removeBackground:()=>assert.fail('Unexpected paid background removal')};
  const workflow=oneClickService(store,owner,draft,definition,master,provider);
@@ -38,9 +38,27 @@ test('paid Anbil scenes use one wardrobe reference and a separate photo for each
  const savedReferences=draft.payload.references;
  draft.payload.references={}; // Pin the photos the customer selected when they started the batch.
  await workflow.process(oldBatch);await assert.rejects(workflow.approve(),{status:409});
- draft.payload.references=savedReferences;
- assert.equal(jobs.size,9);
+ assert.equal(jobs.size,2);
+ const sheetPixels=new Map();
  for(const [id,{input,hook}] of jobs){
+  const sheet=records.get('media/'+hook.searchParams.get('id')+'.json'),role=sheet.characterSheet.role;
+  assert.equal(sheet.characterSheet.source,savedReferences[role].id);
+  assert.equal(input.input_images.length,1);
+  const source=sharp(Buffer.from(input.input_images[0].split(',')[1],'base64'));
+  const {width,height}=await source.metadata();
+  assert.deepEqual([width,height],[50,135]);
+  const [r,,b]=await source.raw().toBuffer();
+  assert.ok(role==='bride'?r>b+200:b>r+200);
+  output=await sharp(expected).tint(role==='bride'?'#ee3330':'#2020ef').png().toBuffer();
+  await finishSceneCallback(store,sheet.id,hook.searchParams.get('attempt'),id,provider);
+  sheetPixels.set(role,blobs.get(records.get('media/'+sheet.id+'.json').cutoutKey));
+ }
+ const sheetIds=new Set(jobs.keys());
+ await workflow.process(oldBatch);
+ draft.payload.references=savedReferences;
+ assert.equal(jobs.size,11);
+ for(const [id,{input,hook}] of jobs){
+  if(sheetIds.has(id))continue;
   const item=batch.scenes.find(s=>s.id===hook.searchParams.get('id')),scene=definition.photoSlots.find(s=>s.slot===item.slot);
   const spec=sheetSpec(definition,scene,master,draft.payload);
   assert.match(input.prompt,/face, ears, neck, chest, arms and hands/);
@@ -49,8 +67,7 @@ test('paid Anbil scenes use one wardrobe reference and a separate photo for each
   assert.deepEqual(Buffer.from(input.input_images[0].split(',')[1],'base64'),await readFile('public'+spec.sample));
   for(const [i,{role}] of spec.refs.entries()){
    assert.ok(input.prompt.includes('Picture '+(i+2)+' supplies the real '+role));
-   const [r,,b]=await sharp(Buffer.from(input.input_images[1+i].split(',')[1],'base64')).raw().toBuffer();
-   assert.ok(role==='bride'?r>b+200:b>r+200);
+   assert.deepEqual(Buffer.from(input.input_images[1+i].split(',')[1],'base64'),sheetPixels.get(role));
   }
   if(item.slot==='openingCouple')output=await sharp(expected).png().toBuffer();
   await finishSceneCallback(store,item.id,hook.searchParams.get('attempt'),id,provider);
@@ -62,7 +79,7 @@ test('paid Anbil scenes use one wardrobe reference and a separate photo for each
  await workflow.process(batch,first.slot);
  const [retryId,retryJob]=[...jobs.entries()].at(-1);
  await finishSceneCallback(store,first.id,retryJob.hook.searchParams.get('attempt'),retryId,provider);
- await workflow.process(batch);assert.equal(jobs.size,10);
+ await workflow.process(batch);assert.equal(jobs.size,12);
  const photos=Object.fromEntries(batch.scenes.map(s=>[s.slot,{id:s.id,mode:'cutout',confirmed:true}]));
  await assert.rejects(workflow.requireApproved(photos),{status:409});assert.ok((await workflow.approve()).approved);
  await workflow.requireApproved(photos);await assert.rejects(workflow.requireApproved({}),{status:409});

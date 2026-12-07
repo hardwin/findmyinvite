@@ -16,6 +16,7 @@ function Preview({id,label,onLoad}:{id:string;label:string;onLoad:(id:string)=>v
  return error?<><small>Couldn’t load this preview.</small><button type="button" onClick={()=>setRetry(n=>n+1)}>Reload image</button></>:url?<img src={url} alt={label} onLoad={()=>onLoad(id)} onError={()=>setError(true)}/>:<small>Loading image…</small>;
 }
 function failureMessage(reason?:string){
+ if(reason==='character-sheet')return 'We couldn’t create a character sheet from one of your saved portraits.';
  if(reason==='image-quality')return 'The illustration didn’t have a clear outline for this scene.';
  if(reason==='preparation')return 'We couldn’t prepare the saved photos for this scene.';
  if(reason==='submission')return 'The image service couldn’t accept this scene.';

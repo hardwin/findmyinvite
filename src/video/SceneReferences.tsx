@@ -64,7 +64,7 @@ export function SceneReferences({roles,references,count,resumeScenes=false,onSav
   {roles.length>0&&<section className={'vp-reference-setup'+(expanded?'':' vp-photos-added')} aria-label="Your photos">
    {expanded?<div>
     <h3>Let’s personalise your invitation</h3>
-    <p>Upload a clear photo of the {roles.join(' and ')}.</p>
+    <p>{roles.length>1?'Add a separate photo for each person. Choose photos where their faces are easy to see.':'Upload a clear photo of the '+roles[0]+'.'}</p>
     <div className="vp-reference-roles">{roles.map(role=><div key={role}>
      {current[role]?<img src={current[role]} alt={roleLabel(role)+' photo'}/>:<UserRound aria-hidden="true"/>}
      <SceneFilePicker portrait label={current[role]?'Change photo':'Add photo'} accessibleLabel={(current[role]?'Replace ':'Add ')+role+' photo'} disabled={!!saving} onPick={file=>void save(role,file)}/>

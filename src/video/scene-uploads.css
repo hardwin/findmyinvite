@@ -88,6 +88,7 @@ body.di-site .vp-editor-shell .vp-photo-step-select select { width:7.25rem; heig
 .vp-personal-photos:has(>.vp-photos-added)>.vp-plan-change:not([open]) { grid-row:1; grid-column:2; }
 .vp-personal-photos>.vp-scene-upload { grid-column:1/-1; }
 .vp-plan-change[open] summary { margin-bottom:.75rem; }
+.vp-plan-change summary:has(strong) { justify-content:space-between; flex-wrap:wrap; gap:.25rem .75rem; }
 .vp-form-footer .vp-promo-details { margin-bottom:.25rem; }
 .vp-form-footer .vp-promo-details summary { width:fit-content; padding:.25rem 0; cursor:pointer; color:#832254; font-size:.85rem; font-weight:600; }
 .vp-form-footer .vp-promo { margin:.25rem 0 .5rem; }
