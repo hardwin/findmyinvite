@@ -31,6 +31,7 @@ test('both Lotus photo paths align one private couple layer and require approval
  assert.deepEqual(videoDefaultMusic(LOTUS_ID,{tracks:[],assignments:[{id:LOTUS_ID,trackId:'wrong-track'}]},1),{mode:'library',id:'lotus-courtyard-original'});
 });
 test('Lotus prices, photo choices, version pinning and music are scoped to this design',async()=>{
+ const deployment=JSON.parse(await readFile('vercel.json'));for(const f of Object.values(deployment.functions))if(f.includeFiles)assert.ok(f.includeFiles.length<=256,'Vercel includeFiles exceeds its schema limit');
  assert.equal(videoQuote(LOTUS_ID).totalPaise,47082);for(const p of ['diy','oneclick']){assert.equal(photoFee(LOTUS_ID,p),9900);assert.equal(videoQuote(LOTUS_ID,Date.now(),p).totalPaise,58764);}
  assert.equal(photoFee('film-anbil-avan-v1','oneclick'),29900);assert.equal(videoQuote('wedding-bells-v1').basePaise,69900);
  assert.equal(videoNewOrSavedVersion(LOTUS_ID),1);assert.throws(()=>pinVideoMasterVersion(LOTUS_ID,{masterVersion:2}),/unavailable/);
