@@ -7,6 +7,7 @@ import {videoDefinition} from '../shared/video-personalization.mjs';
 import {HttpError} from './core.mjs';
 import {hash} from './video-personalise-store.mjs';
 import {replicateProvider} from './video-character-provider.mjs';
+import {oneClickPortraits} from './anbil-one-click.mjs';
 
 export async function photoCutout(store,media,{start=false,retryFailed=true,sourceBytes,provider=replicateProvider(),onStart=async()=>{},createPrediction}={}){
  const recordKey='media/'+media.id+'.json',row=await store.read(recordKey),m=row?.value;
@@ -21,15 +22,16 @@ export async function photoCutout(store,media,{start=false,retryFailed=true,sour
   try{await store.save(recordKey,{...m,cutoutRequest:job},{etag:row.etag});}catch{return {ready:false};}
   let submitting=false;
   try{
-   const original=m.sceneUpload?(sourceBytes??await store.bytes(m.key)):null;
+   const directPortraits=!!m.sceneGeneration?.refs;
+   const original=m.sceneUpload&&!directPortraits?(sourceBytes??await store.bytes(m.key)):null;
    if(original&&!m.sceneGeneration){
     await requireTransparentScene(original);
     return await saveCutout(store,recordKey,m,await sharp(original).rotate().png().toBuffer(),job.attempt);
    }
    await onStart();
-   const image='data:'+m.contentType+';base64,'+(original||await store.bytes(m.key)).toString('base64');
+   const image=directPortraits?null:'data:'+m.contentType+';base64,'+(original||await store.bytes(m.key)).toString('base64');
    const hook=callback(m.id,job.attempt);
-   const inputs=[image];
+   const inputs=directPortraits?await oneClickPortraits(store,m):[image];
    if(m.sceneGeneration?.sample){
     const sample=m.sceneGeneration.sample;
     const type=sample.endsWith('.webp')?'image/webp':/\.jpe?g$/i.test(sample)?'image/jpeg':'image/png';
@@ -109,7 +111,17 @@ async function saveCutout(store,recordKey,m,png,attempt){
  const definition=m.sceneUpload&&videoDefinition(m.sceneUpload.templateId,m.sceneUpload.masterVersion);
  if(definition?.characterProfile){
   const path=uploadReference(definition,m.sceneUpload.slot);
-  png=(await alignToReference(png,await readFile('public'+path),{minSilhouette:0})).bytes;
+  const studio=await readFile('public'+path);
+  if(m.sceneGeneration?.refs){
+   // Catch returned studio artwork even when its PNG has been re-encoded.
+   const thumbnail=async bytes=>{
+    const {data,info}=await sharp(bytes,{limitInputPixels:16000000}).flatten({background:'white'}).removeAlpha().toColourspace('srgb').raw().toBuffer({resolveWithObject:true});
+    return sharp(data,{raw:info}).resize(96,120,{fit:'fill'}).raw().toBuffer();
+   };
+   const [actual,original]=await Promise.all([thumbnail(png),thumbnail(studio)]);
+   if(actual.every((v,i)=>Math.abs(v-original[i])<=2))throw new HttpError(422,'The illustration service returned the original scene. Retry this scene.');
+  }
+  png=(await alignToReference(png,studio,{minSilhouette:0})).bytes;
  }
  const image=sharp(png,{limitInputPixels:16000000}),meta=await image.metadata();
  if(meta.format!=='png'||!meta.hasAlpha)throw new HttpError(422,'The photo needs a transparent background. Choose another photo.');

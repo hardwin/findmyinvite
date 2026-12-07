@@ -4,12 +4,12 @@ import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import sharp from 'sharp';
 import {videoDefinition} from '../shared/video-personalization.mjs';
-import {sceneUploadPrompt,uploadReference} from '../shared/scene-uploads.mjs';
+import {uploadReference} from '../shared/scene-uploads.mjs';
 import {oneClickService} from '../server/video-one-click.mjs';
-import {sceneSheet,sheetSpec,SCENE_SHEET_REVISION} from '../server/video-scene-sheet.mjs';
+import {sheetSpec,SCENE_SHEET_REVISION} from '../server/video-scene-sheet.mjs';
 import {finishSceneCallback} from '../server/video-photo-cutout.mjs';
 
-test('one approved nine-scene set uses identical DIY and Flare inputs, one prediction per scene and no background service',async()=>{
+test('paid Anbil scenes use one wardrobe reference and a separate photo for each person, and reject a returned studio original',async()=>{
  const records=new Map(),blobs=new Map(),jobs=new Map(),owner=randomUUID();
  const store={read:async key=>records.has(key)?{value:records.get(key),etag:records.get(key)}:null,
   save:async(key,value,{create,etag}={})=>{if(create?records.has(key):etag&&etag!==records.get(key))throw Error('Conflict');records.set(key,value);},
@@ -22,10 +22,11 @@ test('one approved nine-scene set uses identical DIY and Flare inputs, one predi
   blobs.set(id,await sharp({create:{width:50,height:70,channels:3,background:role==='bride'?'red':'blue'}}).png().toBuffer());
   draft.payload.references[role]={id};
  }
+ let output=await sharp(expected).tint('#318375').png().toBuffer();
  const provider={create:async(input,webhook,wait)=>{
   assert.equal(input.quality,'low');assert.equal(input.background,'transparent');assert.equal(input.output_format,'png');assert.equal(wait,false);
   const id=randomUUID();jobs.set(id,{input,hook:new URL(webhook)});return {id};
- },get:async()=>({status:'succeeded',output:'image'}),output:async()=>expected,removeBackground:()=>assert.fail('Unexpected paid background removal')};
+ },get:async()=>({status:'succeeded',output:'image'}),output:async()=>output,removeBackground:()=>assert.fail('Unexpected paid background removal')};
  const workflow=oneClickService(store,owner,draft,definition,master,provider);
  assert.equal((await workflow.status()).started,false);
  const [batch,duplicate]=await Promise.all([workflow.begin(),workflow.begin()]);
@@ -42,23 +43,33 @@ test('one approved nine-scene set uses identical DIY and Flare inputs, one predi
  for(const [id,{input,hook}] of jobs){
   const item=batch.scenes.find(s=>s.id===hook.searchParams.get('id')),scene=definition.photoSlots.find(s=>s.slot===item.slot);
   const spec=sheetSpec(definition,scene,master,draft.payload);
-  assert.equal(input.prompt,sceneUploadPrompt(definition,scene,true,draft.payload.content));
-  assert.ok(input.prompt.includes(definition.characterProfile.poses.find(p=>p.slot===scene.slot).direction));
-  assert.equal(input.prompt,spec.prompt);
-  assert.equal(input.input_images.length,2);
+  assert.match(input.prompt,/face, ears, neck, chest, arms and hands/);
+  assert.match(input.prompt,/Keep the clothing exactly as painted in Picture 1/);
+  assert.equal(input.input_images.length,1+spec.refs.length);
   assert.deepEqual(Buffer.from(input.input_images[0].split(',')[1],'base64'),await readFile('public'+spec.sample));
-  assert.deepEqual(Buffer.from(input.input_images[1].split(',')[1],'base64'),await sceneSheet(store,owner,draft.id,spec));
-  assert.match(input.prompt,/Negative prompt.*elongated or stretched neck/);
+  for(const [i,{role}] of spec.refs.entries()){
+   assert.ok(input.prompt.includes('Picture '+(i+2)+' supplies the real '+role));
+   const [r,,b]=await sharp(Buffer.from(input.input_images[1+i].split(',')[1],'base64')).raw().toBuffer();
+   assert.ok(role==='bride'?r>b+200:b>r+200);
+  }
+  if(item.slot==='openingCouple')output=await sharp(expected).png().toBuffer();
   await finishSceneCallback(store,item.id,hook.searchParams.get('attempt'),id,provider);
+  if(item.slot==='openingCouple'){
+   assert.equal((await workflow.status()).scenes[0].reason,'image-quality');
+   output=await sharp(expected).tint('#318375').png().toBuffer();
+  }
  }
- await workflow.process(batch);assert.equal(jobs.size,9);
+ await workflow.process(batch,first.slot);
+ const [retryId,retryJob]=[...jobs.entries()].at(-1);
+ await finishSceneCallback(store,first.id,retryJob.hook.searchParams.get('attempt'),retryId,provider);
+ await workflow.process(batch);assert.equal(jobs.size,10);
  const photos=Object.fromEntries(batch.scenes.map(s=>[s.slot,{id:s.id,mode:'cutout',confirmed:true}]));
  await assert.rejects(workflow.requireApproved(photos),{status:409});assert.ok((await workflow.approve()).approved);
  await workflow.requireApproved(photos);await assert.rejects(workflow.requireApproved({}),{status:409});
 });
 
 test('throttled scenes stay queued without spending a generation attempt and existing drafts can recover',async()=>{
- const owner=randomUUID(),draft={id:randomUUID()},definition={id:'film-anbil-avan-v1'},master={version:1};
+ const owner=randomUUID(),draft={id:randomUUID()},definition={id:'temple-v1'},master={version:1};
  const key='persistent/'+owner+'/'+draft.id+'/oneclick.json';
  const scenes=['couple','bride','groom'].map(slot=>({slot,id:randomUUID()}));
  const records=new Map([[key,{scenes,approved:false,createdAt:0}]]);
