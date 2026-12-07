@@ -39,6 +39,11 @@ export async function photoCutout(store,media,{start=false,retryFailed=true,sour
    }else if(!directPortraits)image='data:'+m.contentType+';base64,'+(original||await store.bytes(m.key)).toString('base64');
    const hook=callback(m.id,job.attempt);
    const inputs=directPortraits?await oneClickPortraits(store,m):[image];
+   if(m.characterSheet?.hairSample){
+    const path=m.characterSheet.hairSample;
+    const art=await sharp(await readFile('public'+path)).png().toBuffer();
+    inputs.push('data:image/png;base64,'+art.toString('base64'));
+   }
    if(m.sceneGeneration?.sample){
     const sample=m.sceneGeneration.sample;
     const type=sample.endsWith('.webp')?'image/webp':/\.jpe?g$/i.test(sample)?'image/jpeg':'image/png';

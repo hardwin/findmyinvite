@@ -3,7 +3,7 @@ import {HttpError} from './core.mjs';
 import {sceneCreativeBrief} from '../shared/scene-uploads.mjs';
 import {sceneStyleDirection} from '../shared/scene-photo-art.mjs';
 
-export const ONE_CLICK_REVISION='scene-gaze-and-styling-v2';
+export const ONE_CLICK_REVISION='scene-gaze-and-styling-v3';
 
 export function oneClickScenePrompt(definition,slot,refs){
  const scene=sceneCreativeBrief(definition,{slot});
@@ -15,6 +15,7 @@ export function oneClickScenePrompt(definition,slot,refs){
   'Keep each customer recognisable through their face shape, eyes, brows, nose and mouth. Render the face, ears, neck, chest, arms and hands of each person with that person’s own complexion and undertone under the same scene light. Blend the jaw and body in the scene medium. Avoid pasted photographic heads and the studio characters’ facial features or skin colour.',
   'Keep the clothing exactly as painted in Picture 1, including colours, patterns and accessories. Discard clothes and surroundings from the customer references.',
   sceneStyleDirection('Picture 1',refs.map(r=>r.role)),
+  'Replace the entire facial likeness for each role, including the brow, eye shape, nose, lips, cheeks and jaw from that role’s own sheet. Preserve only the gaze direction and expression from the studio face. Pay equal attention to the bride and groom whenever both appear.',
   scene.faceDetail&&`Picture ${refs.length+2} is an enlarged detail of Picture 1. Use it to place pupils, hair and accessories. Recreate the single composition in Picture 1.`,
   definition.artDirection,
   scene.wardrobe,
@@ -26,7 +27,7 @@ export function oneClickScenePrompt(definition,slot,refs){
 export async function oneClickPortraits(store,media){
  if(media.sceneGeneration.sheets)return Promise.all(media.sceneGeneration.sheets.map(async ref=>{
   const sheet=(await store.read('media/'+ref.id+'.json'))?.value;
-  if(sheet?.owner!==media.owner||sheet.invitationId!==media.invitationId||sheet.characterSheet?.role!==ref.role||sheet.characterSheet.source!==ref.source||!sheet.cutoutKey)throw new HttpError(409,'The '+ref.role+' character sheet is unavailable.');
+  if(sheet?.owner!==media.owner||sheet.invitationId!==media.invitationId||sheet.characterSheet?.role!==ref.role||sheet.characterSheet.source!==ref.source||sheet.characterSheet.hairSample!==ref.hairSample||!sheet.cutoutKey)throw new HttpError(409,'The '+ref.role+' character sheet is unavailable.');
   return 'data:image/png;base64,'+(await store.bytes(sheet.cutoutKey)).toString('base64');
  }));
  return Promise.all(media.sceneGeneration.refs.map(async({role,id})=>{

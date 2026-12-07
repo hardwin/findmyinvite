@@ -46,7 +46,8 @@ test('paid Anbil creates two sheets from uncropped portraits, reuses the correct
   const sheet=records.get('media/'+hook.searchParams.get('id')+'.json'),role=sheet.characterSheet.role;
   assert.match(input.prompt,/Remove every bindi, tilak/);
   assert.equal(sheet.characterSheet.source,savedReferences[role].id);
-  assert.equal(input.input_images.length,1);
+  assert.equal(input.input_images.length,role==='bride'?2:1);
+  if(role==='bride'){assert.match(input.prompt,/Picture 1 alone supplies her face/);assert.ok(sheet.characterSheet.hairSample.endsWith('.webp'));}
   const source=sharp(Buffer.from(input.input_images[0].split(',')[1],'base64'));
   const {width,height}=await source.metadata();
   assert.deepEqual([width,height],[50,135]);
@@ -167,7 +168,7 @@ test('every editable template uses the same isolated role sheets, scene-specific
   for(const [i,job] of [...jobs].entries()){
    const media=records.get('media/'+job.hook.get('id')+'.json'),role=media.characterSheet.role;
    assert.equal(media.characterSheet.source,draft.payload.references[role].id);
-   assert.equal(job.input.input_images.length,1);
+   assert.equal(job.input.input_images.length,role==='bride'?2:1);
    const photo=await sharp(Buffer.from(job.input.input_images[0].split(',')[1],'base64')).metadata();
    assert.deepEqual([photo.width,photo.height],[30,90]);
    output=await sharp({create:{width:64,height:64,channels:4,background:'transparent'}}).composite([{input:await sharp({create:{width:32,height:32,channels:3,background:i?'blue':'red'}}).png().toBuffer()}]).png().toBuffer();

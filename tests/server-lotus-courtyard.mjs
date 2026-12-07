@@ -26,7 +26,7 @@ test('both Lotus photo paths align one private couple layer and require approval
  const generated=await sharp(prepared).modulate({saturation:.75}).png().toBuffer();
  const predictions=[];const provider={create:async(input,hook)=>{predictions.push({input,hook:new URL(hook)});return {id:'lotus-prediction'};},get:async()=>({status:'succeeded',output:'fixture'}),output:async()=>generated};
  const flow=oneClickService(store,owner,draft,LOTUS_DEFINITION,{version:1},provider),batch=await flow.begin();assert.equal(batch.scenes.length,1);await flow.process(batch);assert.equal(predictions.length,2);
- for(const {hook,input} of predictions){assert.equal(input.input_images.length,1);await finishSceneCallback(store,hook.searchParams.get('id'),hook.searchParams.get('attempt'),'lotus-prediction',provider);}
+ for(const {hook,input} of predictions){const sheet=records.get('media/'+hook.searchParams.get('id')+'.json');assert.equal(input.input_images.length,sheet.characterSheet.role==='bride'?2:1);await finishSceneCallback(store,hook.searchParams.get('id'),hook.searchParams.get('attempt'),'lotus-prediction',provider);}
  await flow.process(batch);assert.equal(predictions.length,3);
  assert.equal(predictions[2].input.input_images.length,4);assert.match(predictions[2].input.prompt,/lifting the bride/);await assert.rejects(flow.approve(),{status:409});
  const scene=batch.scenes[0];await finishSceneCallback(store,scene.id,predictions[2].hook.searchParams.get('attempt'),'lotus-prediction',provider);assert.ok((await flow.approve()).approved);await flow.requireApproved({couple:{id:scene.id,mode:'cutout',confirmed:true}});await assert.rejects(flow.requireApproved({couple:{id:diy.id,mode:'cutout'}}),{status:409});
