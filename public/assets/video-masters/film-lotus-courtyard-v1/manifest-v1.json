@@ -66,10 +66,13 @@
     "audioSha256": "230358f9984f6edeb6fb1b58812ac7700603ab914c6e35e9acb0b8ed1b572c00"
   },
   "release": {
-    "approved": false,
+    "approved": true,
     "rendererVersion": "scene-film-v1",
-    "cloudVerified": false,
-    "proofs": {}
+    "cloudVerified": true,
+    "proofs": {
+      "default": "0a246dac6fe3392fa92ae00d38d438c5005270064301241ac5f37ee4411bbea8",
+      "personalized": "efdc7cde1d56c09765e774805583d4a88b2d080c589386bf49399f5c7710cdfe"
+    }
   },
   "catalog": {
     "poster": "../../catalog-previews/lotus-courtyard-v1/poster-640.webp",

@@ -48,6 +48,12 @@ for(const tid of ['film-oonjal-v1','film-anbil-avan-v1'])test(tid+' sends ₹352
  assert.equal((await f.service.verify(owner,id,tid,f.response(payment))).unlocked,true);
  assert.equal((await f.service.requireAccess(owner,id,tid)).status,'captured');
 });
+for(const plan of ['original','diy','oneclick'])test('Lotus '+plan+' checkout sends the exact total and unlocks only after capture',async()=>{
+ const f=fixture(),id=randomUUID(),tid='film-lotus-courtyard-v1',total=plan==='original'?47082:58764;
+ const order=await f.service.order(owner,id,tid,plan);assert.equal(order.amount,total);assert.equal(f.created[0].amount,total);assert.equal(order.unlocked,false);await assert.rejects(f.service.requireAccess(owner,id,tid),{status:402});
+ const payment=f.captured(order,{amount:total});assert.equal((await f.service.verify(owner,id,tid,f.response(payment))).unlocked,true);assert.equal((await f.service.requireAccess(owner,id,tid)).photo_plan,plan);
+});
+
 test('an existing ₹299 gateway order still settles at its agreed amount after the price change',async()=>{
  const f=fixture(),id=randomUUID();
  f.rows.set(id,{id,owner_id:owner,template_id:template,status:'pending',total_paise:29900,razorpay_order_id:'order_legacy'});

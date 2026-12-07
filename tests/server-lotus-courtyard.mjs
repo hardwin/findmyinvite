@@ -23,9 +23,10 @@ test('both Lotus photo paths align one private couple layer and require approval
  assert.deepEqual(await photoCutout(store,diy,{start:true,provider:{}}),{ready:true});
  const prepared=blobs.get(records.get('media/'+diy.id+'.json').cutoutKey),meta=await sharp(prepared).metadata();assert.equal(meta.width,1024);assert.equal(meta.height,1536);assert.ok(meta.hasAlpha);
  for(const role of ['bride','groom']){const id=randomUUID();draft.payload.references[role]={id};records.set('media/'+id+'.json',{owner,invitationId:draft.id,kind:'image',status:'ready',key:id});blobs.set(id,reference);}
- const predictions=[];const provider={create:async(input,hook)=>{predictions.push({input,hook:new URL(hook)});return {id:'lotus-prediction'};},get:async()=>({status:'succeeded',output:'fixture'}),output:async()=>prepared};
+ const generated=await sharp(prepared).modulate({saturation:.75}).png().toBuffer();
+ const predictions=[];const provider={create:async(input,hook)=>{predictions.push({input,hook:new URL(hook)});return {id:'lotus-prediction'};},get:async()=>({status:'succeeded',output:'fixture'}),output:async()=>generated};
  const flow=oneClickService(store,owner,draft,LOTUS_DEFINITION,{version:1},provider),batch=await flow.begin();assert.equal(batch.scenes.length,1);await flow.process(batch);assert.equal(predictions.length,1);
- assert.equal(predictions[0].input.input_images.length,2);assert.match(predictions[0].input.prompt,/lifting the bride/);await assert.rejects(flow.approve(),{status:409});
+ assert.equal(predictions[0].input.input_images.length,3);assert.match(predictions[0].input.prompt,/lifting the bride/);await assert.rejects(flow.approve(),{status:409});
  const scene=batch.scenes[0];await finishSceneCallback(store,scene.id,predictions[0].hook.searchParams.get('attempt'),'lotus-prediction',provider);assert.ok((await flow.approve()).approved);await flow.requireApproved({couple:{id:scene.id,mode:'cutout',confirmed:true}});await assert.rejects(flow.requireApproved({couple:{id:diy.id,mode:'cutout'}}),{status:409});
  assert.deepEqual(videoDefaultMusic(LOTUS_ID,{tracks:[],assignments:[{id:LOTUS_ID,trackId:'wrong-track'}]},1),{mode:'library',id:'lotus-courtyard-original'});
 });
