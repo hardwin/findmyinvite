@@ -180,6 +180,7 @@ test('every editable template uses the same isolated role sheets, scene-specific
    assert.deepEqual(inputs,[sample,...sceneRoles(definition,slot).map(r=>sheetBytes.get(r))],definition.id+'/'+slot.slot);
    for(const prompt of [scene.prompt,job.input.prompt]){
     assert.equal(prompt.includes('Change her hair only'),sceneRoles(definition,slot).includes('bride'));
+    if(sceneRoles(definition,slot).includes('bride'))assert.match(prompt,/If the studio bride wears a braid, bun or another arranged style, reproduce that style/);
     assert.match(prompt,/forehead without a bindi/);
    }
    if(slot.direction)assert.ok(job.input.prompt.includes(slot.direction));
