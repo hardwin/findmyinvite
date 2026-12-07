@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import {HttpError} from './core.mjs';
 import {sceneCreativeBrief,sceneRoles,sceneUploadPrompt,uploadReference} from '../shared/scene-uploads.mjs';
 
-export const SCENE_SHEET_REVISION=3;
+export const SCENE_SHEET_REVISION=2;
 
 export function sheetSpec(definition,scene,master,payload){
  const sample=uploadReference(definition,scene.slot,master);
@@ -15,11 +15,6 @@ export function sheetSpec(definition,scene,master,payload){
  if(!sample)throw new HttpError(409,'This scene has no style sample.');
  const faceDetail=sceneCreativeBrief(definition,scene).faceDetail;
  return {slot:scene.slot,refs,sample,prompt:sceneUploadPrompt(definition,scene,true,payload.content),revision:SCENE_SHEET_REVISION,...(faceDetail?{faceDetail}:{})};
-}
-export async function studioFaceDetail(sample,region){
-  const {width:w,height:h}=await sharp(sample).metadata();
-  const [x,y,cw,ch]=region;
-  return sharp(sample).extract({left:Math.round(w*x),top:Math.round(h*y),width:Math.round(w*cw),height:Math.round(h*ch)});
 }
 const escaped=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const fontfile='public/assets/video-masters/wedding-bells-v1/Tinos-Regular.ttf';
@@ -43,7 +38,9 @@ export async function sceneSheet(store,owner,invitationId,spec){
  let top=24;
  if(spec.faceDetail){
   // Normalised crop from this exact released illustration, including both sets of eyes.
-  const headView=await studioFaceDetail(sample,spec.faceDetail);
+  const {width:w,height:h}=await sharp(sample).metadata();
+  const [x,y,cw,ch]=spec.faceDetail;
+  const headView=sharp(sample).extract({left:Math.round(w*x),top:Math.round(h*y),width:Math.round(w*cw),height:Math.round(h*ch)});
   await panel(headView,'Same drawing • Head angles and eyes',968,top,672,630);
   top+=656;
  }

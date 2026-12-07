@@ -7,7 +7,6 @@ import {videoDefinition} from '../shared/video-personalization.mjs';
 import {HttpError} from './core.mjs';
 import {hash} from './video-personalise-store.mjs';
 import {replicateProvider} from './video-character-provider.mjs';
-import {studioFaceDetail} from './video-scene-sheet.mjs';
 import {oneClickPortraits} from './video-scene-identities.mjs';
 import {encodeReviewPreview} from './video-review-preview.mjs';
 
@@ -39,24 +38,13 @@ export async function photoCutout(store,media,{start=false,retryFailed=true,sour
    }else if(!directPortraits)image='data:'+m.contentType+';base64,'+(original||await store.bytes(m.key)).toString('base64');
    const hook=callback(m.id,job.attempt);
    const inputs=directPortraits?await oneClickPortraits(store,m):[image];
-   if(m.characterSheet?.hairSample){
-    const path=m.characterSheet.hairSample;
-    const art=await sharp(await readFile('public'+path)).png().toBuffer();
-    inputs.push('data:image/png;base64,'+art.toString('base64'));
-   }
    if(m.sceneGeneration?.sample){
     const sample=m.sceneGeneration.sample;
     const type=sample.endsWith('.webp')?'image/webp':/\.jpe?g$/i.test(sample)?'image/jpeg':'image/png';
-    const studio=await readFile('public'+sample);
-    inputs.unshift('data:'+type+';base64,'+studio.toString('base64'));
-    if(m.sceneGeneration.faceDetail){
-     const view=await studioFaceDetail(studio,m.sceneGeneration.faceDetail);
-     const detail=await view.resize({width:900,height:900,fit:'inside'}).png().toBuffer();
-     inputs.push('data:image/png;base64,'+detail.toString('base64'));
-    }
+    inputs.unshift('data:'+type+';base64,'+(await readFile('public'+sample)).toString('base64'));
    }
    submitting=true;
-   const prediction=createPrediction?await createPrediction(image,hook):m.sceneGeneration?await provider.create({input_images:inputs,prompt:m.sceneGeneration.prompt,quality:m.characterSheet||m.sceneGeneration.sheets?'high':'low',complexity:'low',aspect_ratio:m.characterSheet?'3:2':'auto',background:'transparent',output_format:'png',number_of_images:1},hook,false):await provider.removeBackground(image,hook);
+   const prediction=createPrediction?await createPrediction(image,hook):m.sceneGeneration?await provider.create({input_images:inputs,prompt:m.sceneGeneration.prompt,quality:m.characterSheet?'high':'low',complexity:'low',aspect_ratio:m.characterSheet?'3:2':'auto',background:'transparent',output_format:'png',number_of_images:1},hook,false):await provider.removeBackground(image,hook);
    await setPrediction(store,recordKey,job.attempt,prediction.id);
   }catch(error){
    if(m.sceneGeneration&&submitting&&error.status===429){
