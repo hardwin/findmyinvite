@@ -88,5 +88,17 @@
     "status": "ready",
     "archived": false,
     "revision": 0
+  },
+  {
+    "id": "lotus-courtyard-original",
+    "title": "Lotus Courtyard · Original",
+    "mood": "Romantic wedding film",
+    "duration": 15.633333333333333,
+    "asset": "/assets/music-library/lotus-courtyard-original.m4a",
+    "sourceUrl": "https://www.instagram.com/findmyinvite.ai/reel/Dgpb0S-IEUL/",
+    "credit": "Soundtrack from the owner-approved Lotus Courtyard film, mixed to its original timeline.",
+    "status": "ready",
+    "archived": false,
+    "revision": 0
   }
 ]

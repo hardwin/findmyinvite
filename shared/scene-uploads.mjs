@@ -15,6 +15,7 @@ export function studioCoupleLayer(templateId,master){
  if(templateId==='temple-v1')return master?.assets?.closing;
 }
 export function uploadReference(definition,slot,master){
+ const explicit=definition.photoSlots?.find(p=>p.slot===slot)?.reference;if(explicit)return explicit;
  if(slot==='couple'&&definition.id==='kerala-christian-v1')return keralaCoupleSample.path;
  if(definition.characterProfile&&Object.hasOwn(inventory,slot))return (ANBIL_AVAN_DEFAULT_ART[slot]||inventory[slot]).path;
  const path=sceneReferencePath(definition,slot);
@@ -34,7 +35,7 @@ export function sceneSubject(definition,scene,names={}){
 }
 export function sceneUploadPrompt(definition,scene,hasReference,names={}){
  const roles=sceneRoles(definition,scene),subject=sceneSubject(definition,scene,names);
- const direction=definition.characterProfile?.poses.find(p=>p.slot===scene.slot)?.direction;
+ const direction=definition.characterProfile?.poses.find(p=>p.slot===scene.slot)?.direction||scene.direction;
  return [
   'Create one illustration for the “'+scene.label+'” scene of '+definition.name+'. Show only the '+subject+'.',
   hasReference?'Edit the original illustration in place. It is the first attachment when supplied separately, and the large drawing labeled Style sample on the prepared sheet. Preserve that drawing’s framing and aspect ratio. '+sceneStyleDirection('the Style sample'):'Match the invitation illustration style and scene framing. Omit clothing and accessories from the customer photos.',

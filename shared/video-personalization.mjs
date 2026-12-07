@@ -1,3 +1,4 @@
+import {LOTUS_ID,isLotusMaster} from './lotus-courtyard-video.mjs';
 import {formErrors} from './template-forms.mjs';
 import seeds from './music-seeds.json' with {type:'json'};
 import {validMusicId,oonjalRecordingId} from './music-selection.mjs';
@@ -108,18 +109,19 @@ export function assertMaster(m,{released=false}={}){
   const wereNext=m.id==='film-were-next-v1'&&m.version===1&&m.sceneFrame==='/assets/video-scenes/were-next-v1/frame.html'&&o?.fps===30&&o.frames===300&&o.duration===10;
   if(m.id==='film-were-next-v1'&&!wereNext)throw Error('Unsupported We\u2019re Next master.');
   // The layered 2D profile is bound to this approved film's exact timeline.
-  if(m.renderProfile!==undefined&&m.id!==ANBIL_AVAN_ID)throw Error('Unsupported render profile.');
-  const anbilAvan=isAnbilAvanMaster(m);
+  if(m.renderProfile!==undefined&&m.id!==ANBIL_AVAN_ID&&m.id!==LOTUS_ID)throw Error('Unsupported render profile.');
+  const anbilAvan=isAnbilAvanMaster(m),lotus=isLotusMaster(m);
+  if(m.id===LOTUS_ID&&!lotus)throw Error('Unsupported Lotus Courtyard master.');
   if(m.id===ANBIL_AVAN_ID&&!anbilAvan)throw Error('Unsupported Anbil Avan master.');
   const designerPlate=m.id==='film-oonjal-v1'&&m.version===3&&m.sceneFrame===('/assets/video-scenes/oonjal-v3/'+(correctedOonjal?'frame-r2.html':'frame.html'))&&o?.frames===828;
-  if(!definition||definition.design!==m.sceneDesign||(m.version!==1&&!designerPlate)||o?.width!==720||o.height!==1280||(!wereNext&&!anbilAvan&&o.fps!==24)||!Number.isSafeInteger(o.frames)||o.frames<24||o.frames>14400||Math.abs(o.duration-o.frames/o.fps)>0.00001)throw Error('Unsupported scene master.');
+  if(!definition||definition.design!==m.sceneDesign||(m.version!==1&&!designerPlate)||(!lotus&&(o?.width!==720||o.height!==1280))||(!wereNext&&!anbilAvan&&!lotus&&o.fps!==24)||!Number.isSafeInteger(o.frames)||o.frames<24||o.frames>14400||Math.abs(o.duration-o.frames/o.fps)>0.00001)throw Error('Unsupported scene master.');
   if(!m.scenes?.length||m.scenes.some(s=>!Number.isInteger(s.start)||!Number.isInteger(s.end)||s.end<=s.start||s.end>o.frames))throw Error('Invalid scene timeline.');
   const revisedTiles=m.id==='film-tiles-v1'&&m.assetRevision===2&&m.sceneFrame==='/assets/video-scenes/tiles-v2/frame.html';
   const expectedIndex='/assets/video-masters/'+m.id+'/asset-index'+(designerPlate?(correctedOonjal?'-v3-r2':'-v3'):revisedTiles?'-v2':'')+'.json';
-  if(m.sceneFrame&&!revisedTiles&&!designerPlate&&!wereNext&&!anbilAvan)throw Error('Unsupported scene frame.');
+  if(m.sceneFrame&&!revisedTiles&&!designerPlate&&!wereNext&&!anbilAvan&&!lotus)throw Error('Unsupported scene frame.');
   if(released&&(!m.release?.approved||!['default','personalized'].every(k=>/^[a-f0-9]{64}$/.test(m.release?.proofs?.[k]||''))||m.release.rendererVersion!==m.rendererVersion||m.assets?.sceneBundle?.path!==expectedIndex||!/^[a-f0-9]{64}$/.test(m.assets?.sceneBundle?.sha256||'')))throw Error('This template is still being prepared.');
   // A new render profile additionally requires a qualified cloud worker proof.
-  if(released&&anbilAvan&&m.release.cloudVerified!==true)throw Error('This template is still being prepared.');
+  if(released&&(anbilAvan||lotus)&&m.release.cloudVerified!==true)throw Error('This template is still being prepared.');
   return m;
  }
  if(![VIDEO_ID,TEMPLE_ID].includes(m?.id)||(m.id===TEMPLE_ID?![1,2,3].includes(m.version):m.version!==1)||JSON.stringify(m.layerOrder)!==JSON.stringify(LAYER_ORDER)||JSON.stringify(m.output)!==JSON.stringify(VIDEO_OUTPUT))throw Error('Unsupported video master.');

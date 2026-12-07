@@ -1,0 +1,83 @@
+{
+  "id": "film-lotus-courtyard-v1",
+  "version": 1,
+  "rendererVersion": "scene-film-v1",
+  "renderProfile": "courtyard-3d-v1",
+  "sceneDesign": "lotus-courtyard",
+  "kind": "page",
+  "sceneFrame": "/assets/video-scenes/lotus-courtyard-v1/frame.html",
+  "output": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "frames": 469,
+    "duration": 15.633333333333333
+  },
+  "scenes": [
+    {
+      "id": "opening",
+      "name": "Opening",
+      "start": 0,
+      "end": 127,
+      "reviewFrame": 105,
+      "layers": []
+    },
+    {
+      "id": "bride",
+      "name": "Bride",
+      "start": 127,
+      "end": 161,
+      "reviewFrame": 155,
+      "layers": []
+    },
+    {
+      "id": "groom",
+      "name": "Groom",
+      "start": 161,
+      "end": 195,
+      "reviewFrame": 188,
+      "layers": []
+    },
+    {
+      "id": "couple",
+      "name": "The couple",
+      "start": 195,
+      "end": 240,
+      "reviewFrame": 239,
+      "layers": []
+    },
+    {
+      "id": "wedding",
+      "name": "Wedding details",
+      "start": 240,
+      "end": 469,
+      "reviewFrame": 400,
+      "layers": []
+    }
+  ],
+  "assets": {
+    "sceneBundle": {
+      "path": "/assets/video-masters/film-lotus-courtyard-v1/asset-index.json",
+      "sha256": "e945223792de826be860ae534c736b3ab9496f896555c7b5e62f199ba40941c3"
+    }
+  },
+  "source": {
+    "approvedVideoSha256": "95db9f6ec8a2add4a8d2d69af6b117eac718d82432b9dd71206c3fdaeb1b80d3",
+    "audioSha256": "230358f9984f6edeb6fb1b58812ac7700603ab914c6e35e9acb0b8ed1b572c00"
+  },
+  "release": {
+    "approved": false,
+    "rendererVersion": "scene-film-v1",
+    "cloudVerified": false,
+    "proofs": {}
+  },
+  "catalog": {
+    "poster": "../../catalog-previews/lotus-courtyard-v1/poster-640.webp",
+    "posters": {
+      "320": "../../catalog-previews/lotus-courtyard-v1/poster-320.webp",
+      "640": "../../catalog-previews/lotus-courtyard-v1/poster-640.webp",
+      "960": "../../catalog-previews/lotus-courtyard-v1/poster-960.webp"
+    },
+    "preview": "../../catalog-previews/lotus-courtyard-v1/preview.mp4"
+  }
+}

@@ -31,7 +31,7 @@ import {formErrors} from '../../shared/template-forms.mjs';
 import {DynamicFields} from '../templates/DynamicFields';
 import {templateToken} from '../templates/api';
 import {videoRequest as templateApi,interrupted} from './request';
-import {usesOriginalOonjalAudio,usesOriginalWereNextAudio,usesOriginalAnbilAvanAudio} from '../../shared/music-selection.mjs';
+import {usesOriginalOonjalAudio,usesOriginalWereNextAudio,usesOriginalAnbilAvanAudio,usesOriginalLotusAudio} from '../../shared/music-selection.mjs';
 import {trackProduct} from '../product-analytics';
 import {readSession} from '../auth-session';
 import {optimise,SCENE_PNG_UPLOAD_BYTES,IMAGE_UPLOAD_BYTES} from '../../shared/template-image.mjs';
@@ -210,7 +210,7 @@ function VideoEditor(){
  const audioController=useRef<ReturnType<typeof createPreviewAudio>|null>(null);
  const audioState=useRef({playing,previewReady,previewError});audioState.current={playing,previewReady,previewError};
  useEffect(()=>{const audio=previewAudio.current;if(!audio||!musicURL)return;
-  const controller=createPreviewAudio(audio,{clock:()=>{const state=audioState.current,r=renderer.current,v=r?.video;return {time:v&&r.playing?v.currentTime:frameRef.current/fps,running:state.playing&&state.previewReady&&!state.previewError,buffering:!!v&&(v.seeking||v.readyState<3||v.paused)};},duration:totalSeconds,repeat:content.music.mode==='library'&&!usesOriginalOonjalAudio(master,content.music)&&!usesOriginalWereNextAudio(master,content.music)&&!usesOriginalAnbilAvanAudio(master,content.music),volume:(time:number)=>usesOriginalOonjalAudio(master,content.music)||usesOriginalWereNextAudio(master,content.music)||usesOriginalAnbilAvanAudio(master,content.music)||(templateId==='wedding-bells-v1'&&content.music.id==='wedding-bells-original')?1:Math.min(1,time,Math.max(0,(totalSeconds-time)/3))});
+  const controller=createPreviewAudio(audio,{clock:()=>{const state=audioState.current,r=renderer.current,v=r?.video;return {time:v&&r.playing?v.currentTime:frameRef.current/fps,running:state.playing&&state.previewReady&&!state.previewError,buffering:!!v&&(v.seeking||v.readyState<3||v.paused)};},duration:totalSeconds,repeat:content.music.mode==='library'&&!usesOriginalOonjalAudio(master,content.music)&&!usesOriginalWereNextAudio(master,content.music)&&!usesOriginalAnbilAvanAudio(master,content.music)&&!usesOriginalLotusAudio(master,content.music),volume:(time:number)=>usesOriginalOonjalAudio(master,content.music)||usesOriginalWereNextAudio(master,content.music)||usesOriginalAnbilAvanAudio(master,content.music)||usesOriginalLotusAudio(master,content.music)||(templateId==='wedding-bells-v1'&&content.music.id==='wedding-bells-original')?1:Math.min(1,time,Math.max(0,(totalSeconds-time)/3))});
   audioController.current=controller;return()=>{controller.dispose();if(audioController.current===controller)audioController.current=null;};
  },[musicURL,content.music.mode,content.music.id,templateId,totalSeconds,fps,config]);
  useEffect(()=>{if(playing&&previewReady&&!previewError)audioController.current?.start();else audioController.current?.stop();},[playing,previewReady,previewError,musicURL]);

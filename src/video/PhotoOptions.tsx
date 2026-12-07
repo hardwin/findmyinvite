@@ -1,4 +1,4 @@
-import {PHOTO_FEES} from '../../shared/video-pricing.mjs';
+import {photoFee} from '../../shared/video-pricing.mjs';
 import {formatRupees} from '../shop';
 import {photoQuote,paidPhotoPlan,type PhotoPlan,type VideoPurchase} from './checkout';
 
@@ -15,7 +15,7 @@ export function PhotoOptions({templateId,plan,purchase,busy,access,onSelect}:Pro
  const choices=<fieldset className="vp-photo-plans"><legend>Personalise with your photos</legend>
   {photoOptions.map(({id,label,description})=>{
    const quote=photoQuote(templateId,id,purchase);
-   const fee=PHOTO_FEES[id];
+   const fee=photoFee(templateId,id);
    return <label key={id} className="vp-plan-option">
     <input type="radio" name="photo-plan" value={id} checked={plan===id} disabled={busy||!!paid&&!promo&&id!=='original'&&id!==paid} onChange={()=>onSelect(id)}/>
     <span className="vp-plan-content">

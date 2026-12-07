@@ -24,6 +24,7 @@ async function closeSceneBrowser(browser){
 export async function renderSceneVideo({master,content,photos={},audioFile,audioCredit,output,reviewFrames,onProgress=()=>{},requireRelease=true,browserBatchFrames,cache}){
  // Specialised scene-film profile: same lifecycle/job contract, separate renderer.
  // Loaded lazily so existing scene films never import it.
+ if(master?.renderProfile==='courtyard-3d-v1'){const {renderCourtyardVideo}=await import('./render-courtyard-video.mjs');return renderCourtyardVideo({master,content,photos,audioFile,output,reviewFrames,onProgress,requireRelease});}
  if(master?.renderProfile==='layered-2d-v1'){const {renderLayeredVideo}=await import('./render-layered-video.mjs');return renderLayeredVideo({master,content,photos,audioFile,output,reviewFrames,onProgress,requireRelease,cache});}
  assertMaster(master,{released:requireRelease});
  content=normalizeVideoContent(content,{complete:true,templateId:master.id,masterVersion:master.version});

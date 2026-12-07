@@ -1,3 +1,4 @@
+import {LOTUS_ID} from './lotus-courtyard-video.mjs';
 import {isFreeVideo} from './video-access.mjs';
 import {ANBIL_AVAN_ID} from './anbil-avan-video.mjs';
 // Base price per saved invitation. GST is added at checkout; edits and retries are included.
@@ -8,6 +9,7 @@ export const BLACK_FRIDAY_START = Date.parse('2026-11-26T17:10:00Z');
 export const BLACK_FRIDAY_END = BLACK_FRIDAY_START + 48 * 60 * 60 * 1000;
 
 export function videoOffer(templateId, now = Date.now()){
+ if(templateId===LOTUS_ID)return {basePaise:39900,originalPaise:0,offerLabel:'',tier:'premium'};
  if(templateId==='wedding-bells-v1')return {basePaise:69900,originalPaise:159900,offerLabel:'Christmas Offer',tier:'premium'};
  if(['film-oonjal-v1','film-were-next-v1'].includes(templateId))return {basePaise:29900,originalPaise:0,offerLabel:'',tier:'premium'};
  if(templateId===ANBIL_AVAN_ID){
@@ -18,8 +20,9 @@ export function videoOffer(templateId, now = Date.now()){
  return {basePaise:free?0:49900,originalPaise:free?0:99900,offerLabel:'',tier:'standard'};
 }
 export const PHOTO_FEES=Object.freeze({original:0,diy:9900,oneclick:29900});
+export function photoFee(templateId,plan){if(!Object.hasOwn(PHOTO_FEES,plan))throw Error('Unknown photo option.');return templateId===LOTUS_ID&&plan!=='original'?9900:PHOTO_FEES[plan];}
 export function videoQuote(templateId, now = Date.now(),plan='original'){
  if(!Object.hasOwn(PHOTO_FEES,plan))throw Error('Unknown photo option.');
- const basePaise=videoOffer(templateId,now).basePaise+PHOTO_FEES[plan],taxPaise=Math.round(basePaise*VIDEO_GST_BPS/10000);
+ const basePaise=videoOffer(templateId,now).basePaise+photoFee(templateId,plan),taxPaise=Math.round(basePaise*VIDEO_GST_BPS/10000);
  return {basePaise,taxBps:basePaise?VIDEO_GST_BPS:0,taxPaise,totalPaise:basePaise+taxPaise,taxLabel:'GST',currency:VIDEO_CURRENCY};
 }

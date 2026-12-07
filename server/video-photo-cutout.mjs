@@ -109,7 +109,8 @@ async function transparentSubject(bytes){
 }
 async function saveCutout(store,recordKey,m,png,attempt){
  const definition=m.sceneUpload&&videoDefinition(m.sceneUpload.templateId,m.sceneUpload.masterVersion);
- if(definition?.characterProfile){
+ const alignment=definition?.photoSlots?.find(s=>s.slot===m.sceneUpload?.slot);
+ if(definition?.characterProfile||alignment?.alignment==='reference'){
   const path=uploadReference(definition,m.sceneUpload.slot);
   const studio=await readFile('public'+path);
   if(m.sceneGeneration?.refs){
@@ -121,7 +122,7 @@ async function saveCutout(store,recordKey,m,png,attempt){
    const [actual,original]=await Promise.all([thumbnail(png),thumbnail(studio)]);
    if(actual.every((v,i)=>Math.abs(v-original[i])<=2))throw new HttpError(422,'The illustration service returned the original scene. Retry this scene.');
   }
-  png=(await alignToReference(png,studio,{minSilhouette:0})).bytes;
+  png=(await alignToReference(png,studio,{minSilhouette:alignment?.minSilhouette||0})).bytes;
  }
  const image=sharp(png,{limitInputPixels:16000000}),meta=await image.metadata();
  if(meta.format!=='png'||!meta.hasAlpha)throw new HttpError(422,'The photo needs a transparent background. Choose another photo.');

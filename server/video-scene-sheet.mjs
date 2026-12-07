@@ -13,7 +13,7 @@ export function sheetSpec(definition,scene,master,payload){
   return {role,id};
  });
  if(!sample)throw new HttpError(409,'This scene has no style sample.');
- const faceDetail=definition.characterProfile?.poses.find(p=>p.slot===scene.slot)?.faceDetail;
+ const faceDetail=definition.characterProfile?.poses.find(p=>p.slot===scene.slot)?.faceDetail||scene.faceDetail;
  return {slot:scene.slot,refs,sample,prompt:sceneUploadPrompt(definition,scene,true,payload.content),revision:SCENE_SHEET_REVISION,...(faceDetail?{faceDetail}:{})};
 }
 const escaped=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
