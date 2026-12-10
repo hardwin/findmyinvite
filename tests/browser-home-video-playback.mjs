@@ -9,7 +9,7 @@ const catalog=await videoPublicCatalog({
  env:{VIDEO_PERSONALISE_ENABLED:'1'},identify:async rows=>rows,
  musicLoader:async()=>({tracks:[{id:'wedding-bells-original'}],assignments:[]}),
 });
-assert.equal(catalog.templates.length,5);
+assert.equal(catalog.templates.filter(t=>!t.previewOnly).length,5);
 const wedding=catalog.templates[0];
 const weddingBytes=await readFile('dist'+wedding.mobilePreview);
 let interrupt=false,restored=false;
@@ -120,7 +120,7 @@ async function webkitLoop(){
  }finally{await engine.close();}
 }
 try{
- for(const kbps of [1000,500])await Promise.all(catalog.templates.map(entry=>throughLoop(entry,kbps)));
+ for(const kbps of [1000,500])await Promise.all(catalog.templates.filter(entry=>!entry.previewOnly).map(entry=>throughLoop(entry,kbps)));
  await interruption(false);await interruption(true);
  const desktop=await newPage({viewport:{width:1280,height:800}});await play(desktop,wedding).click();
  assert.equal(await cardFor(desktop,wedding).locator('video').getAttribute('src'),wedding.preview);

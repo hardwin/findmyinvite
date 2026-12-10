@@ -1,6 +1,6 @@
 # Under the Orange Tree
 
-The staged design is available at `/video-personalise?template=under-the-orange-tree-v1` in the local editor. The public catalog and paid export gates remain closed. The approved silent Genjutsu plate has 1,125 frames at 30 fps and a resolution of 720 × 1280. Its SHA-256 is `f0a697646d61ea1b03b911ef35029959bf6d13028e12e984b43cf9f0438632d1`. The matte controls lettering visibility behind foreground objects. All frames use the unpatched background. The soundtrack is named **Perfect** (`under-the-orange-tree-original` in the music library). It is locked on every form-step preview and customer export. Silence is not offered. The recording is muxed after video encoding without a second fade or loop.
+The staged design is available at `/video-personalise?template=under-the-orange-tree-v1` in the local editor. The public catalog shows the silent Anna and Alex v3 sample. Customer editing and paid exports remain closed pending worker verification and checkout pricing. The approved silent Genjutsu plate has 1,125 frames at 30 fps and a resolution of 720 × 1280. Its SHA-256 is `f0a697646d61ea1b03b911ef35029959bf6d13028e12e984b43cf9f0438632d1`. The matte controls lettering visibility behind foreground objects. All frames use the unpatched background. The soundtrack is named **Perfect** (`under-the-orange-tree-original` in the music library). It is locked on every form-step preview and customer export. Silence is not offered. The recording is muxed after video encoding without a second fade or loop.
 
 ## Editing and playback
 

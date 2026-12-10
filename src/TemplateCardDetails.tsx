@@ -5,7 +5,7 @@ import TemplatePrice from './TemplatePrice';
 import TemplateShare from './TemplateShare';
 import {OfferCountdown,useBlackFridayOffer} from './video/BlackFridayOffer';
 
-type Props={name:string;kind:'website'|'video';useHref:string;detailsHref?:string;templateId?:string;templateCode?:string;microDescription?:string;amountPaise?:number;originalPaise?:number;offerLabel?:string};
+type Props={name:string;kind:'website'|'video';useHref?:string;detailsHref?:string;templateId?:string;templateCode?:string;microDescription?:string;amountPaise?:number;originalPaise?:number;offerLabel?:string};
 
 export default function TemplateCardDetails({name,kind,useHref,detailsHref,templateId,templateCode,microDescription,amountPaise,originalPaise,offerLabel}:Props){
  const campaign=useBlackFridayOffer(templateId);
@@ -18,11 +18,11 @@ export default function TemplateCardDetails({name,kind,useHref,detailsHref,templ
    {microDescription&&<p className="di-card-micro" title={microDescription}>{microDescription}</p>}
    {templateCode&&<span className="di-template-code" aria-label={'Template number '+templateCode}>{templateCode}</span>}
   </div>
-  <div className="di-card-purchase">
+  {useHref?<div className="di-card-purchase">
    {label&&<span className="di-offer-label"><Gift size={16} aria-hidden="true"/><span>{label}</span></span>}
    <OfferCountdown seconds={campaign?.secondsLeft}/>
    <div className="di-card-price"><TemplatePrice amountPaise={offer} originalPaise={original}/></div>
    <a className="di-use-template" href={useHref} aria-label={'Use Template: '+name}><PenLine size={14} aria-hidden="true"/><span>Use Template</span></a>
-  </div>
+  </div>:<span className="di-offer-label">Preview only</span>}
  </div>;
 }

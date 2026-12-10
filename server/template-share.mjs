@@ -3,7 +3,7 @@ import {HttpError} from './core.mjs';
 import {injectShareMetadata,escapeHtml} from './share-card.mjs';
 import {templateDetailsPath,templateShareImagePath} from '../shared/template-sharing.mjs';
 import {INVITATION_BASE_PAISE} from '../shared/pricing.mjs';
-import {isPublicVideo} from '../shared/video-visibility.mjs';
+import {isListedVideo} from '../shared/video-visibility.mjs';
 import {TEMPLATE_SHARE_DESIGN_VERSION,templateShareCardHtml} from '../shared/template-share-card.mjs';
 
 const catalogues=new Map();
@@ -44,13 +44,14 @@ export function templateShareData(row,kind,websiteBasePaise=INVITATION_BASE_PAIS
  if(!publicTemplateAsset(poster)||typeof row.name!=='string'||!Number.isSafeInteger(amount)||amount<0)throw new HttpError(503,'Template preview unavailable.');
  const entry={id:row.id,kind,name:row.name.slice(0,150),poster,artworkRevision:String(row.current_version_id||''),microDescription:String(row.microDescription||'').slice(0,100),templateCode:String(row.templateCode||'').slice(0,20),amountPaise:amount,originalPaise:amount===0?0:row.originalPaise??(kind==='website'?49900:undefined),offerLabel:String(row.offerLabel||'').slice(0,50),duration:kind==='video'?Number(row.duration)||0:0};
  // Only public demo assets from the catalogue; never customer exports or editor URLs.
+ if(kind==='video'&&row.previewOnly)entry.previewOnly=true;
  if(kind==='video'&&publicTemplateAsset(row.preview)&&row.preview.endsWith('.mp4'))entry.video=row.preview;
  entry.revision=createHash('sha256').update(designRevision+':'+(process.env.VERCEL_GIT_COMMIT_SHA||'')+':'+JSON.stringify(entry)).digest('hex').slice(0,16);
  return entry;
 }
 export async function resolveTemplateShare(params,origin,load=publicCatalogue){
  const {id,kind}=templateShareRequest(params);
- if(kind==='video'&&!isPublicVideo(id))throw new HttpError(404,'Template unavailable.');
+ if(kind==='video'&&!isListedVideo(id))throw new HttpError(404,'Template unavailable.');
  const catalog=await load(origin,kind),row=catalog.templates.find(item=>item.id===id);
  if(!row)throw new HttpError(404,'Template unavailable.');
  return templateShareData(row,kind,catalog.basePaise??INVITATION_BASE_PAISE);
@@ -58,7 +59,7 @@ export async function resolveTemplateShare(params,origin,load=publicCatalogue){
 export const templateSharePrice=value=>value===0?'Free':'₹'+(value/100).toLocaleString('en-IN',{maximumFractionDigits:2});
 export function templateShareMeta(entry,origin){
  const href=templateDetailsPath(entry.id,entry.kind),label=entry.kind==='video'?'Invitation Video':'Wedding Website';
- return {origin,url:'https://findmyinvite.com'+href,title:`${entry.name} · ${label}`,description:[entry.microDescription,entry.amountPaise===0?'Free · No payment required':`${templateSharePrice(entry.amountPaise)} + applicable tax`,entry.templateCode].filter(Boolean).join(' · '),image:templateShareImagePath(href,entry.revision),noindex:false};
+ return {origin,url:'https://findmyinvite.com'+href,title:`${entry.name} · ${label}`,description:[entry.microDescription,entry.previewOnly?'Preview only':entry.amountPaise===0?'Free · No payment required':`${templateSharePrice(entry.amountPaise)} + applicable tax`,entry.templateCode].filter(Boolean).join(' · '),image:templateShareImagePath(href,entry.revision),noindex:false};
 }
 export function injectTemplateShareMetadata(html,entry,origin){
  let result=injectShareMetadata(html,templateShareMeta(entry,origin));

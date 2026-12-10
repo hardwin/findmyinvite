@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {HttpError} from '../server/core.mjs';
-import {PUBLIC_VIDEO_IDS,isPublicVideo} from '../shared/video-visibility.mjs';
+import {LISTED_VIDEO_IDS,VIDEO_SAMPLES,PUBLIC_VIDEO_IDS,isPublicVideo} from '../shared/video-visibility.mjs';
 import {requireVideoVisibility} from '../server/video-visibility.mjs';
 import {resolveTemplateShare} from '../server/template-share.mjs';
 import videoHandler from '../api/video-personalise.mjs';
@@ -59,7 +59,12 @@ test('HTTP boundaries hide new designs while preserving existing work and operat
  try{
   await t.test('public catalogue contains Wedding Bells and the approved Oonjal release',async()=>{
    const r=await request(videoHandler,'/?action=templates');assert.equal(r.status,200);
-   assert.deepEqual(r.body.templates.map(x=>x.id),PUBLIC_VIDEO_IDS);
+   assert.deepEqual(r.body.templates.map(x=>x.id),LISTED_VIDEO_IDS);
+   for(const id of Object.keys(VIDEO_SAMPLES)){
+    assert.equal(r.body.templates.find(row=>row.id===id).previewOnly,true);
+    assert.equal((await request(videoHandler,'/?template='+id)).status,404);
+    for(const action of ['payment-order','render'])assert.equal((await request(videoHandler,'/?action='+action,'owner',{templateId:id,invitationId:draftId})).status,404);
+   }
    assert.equal(r.body.templates.find(row=>row.id==='film-oonjal-v1').name,'Maapla Veetla Double okay :P');assert.equal(r.body.templates[0].quote.basePaise,69900);assert.equal(r.body.templates[0].originalPaise,159900);
    assert.match(r.headers['cache-control'],/s-maxage=60/);
   });
@@ -69,7 +74,7 @@ test('HTTP boundaries hide new designs while preserving existing work and operat
   });
   await t.test('full internal catalogue requires an operator and is never publicly cached',async()=>{
    for(const token of [undefined,'owner'])assert.ok([401,403].includes((await request(videoHandler,'/?action=templates&includeHidden=1',token)).status));
-   const r=await request(videoHandler,'/?action=templates&includeHidden=1','operator');assert.equal(r.status,200);assert.equal(r.body.templates.length,43);assert.ok(r.body.templates.some(row=>row.id===hidden));assert.equal(r.headers['cache-control'],'private, no-store');assert.equal(r.headers.vary,'Cookie, Authorization');
+   const r=await request(videoHandler,'/?action=templates&includeHidden=1','operator');assert.equal(r.status,200);assert.equal(r.body.templates.filter(t=>!t.previewOnly).length,43);assert.ok(r.body.templates.some(row=>row.id===hidden));assert.equal(r.headers['cache-control'],'private, no-store');assert.equal(r.headers.vary,'Cookie, Authorization');
   });
   await t.test('ordinary customers cannot create hidden drafts, upload, pay or start a render',async()=>{
    const b={id:draftId,invitationId:draftId,kind:'video',templateId:hidden,revision:0,payload:{content:{}}};

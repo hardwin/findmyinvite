@@ -118,10 +118,10 @@ export function VideoCard({entry,showDetails=true,preview=entry.preview}:{entry:
    {activeSrc&&(feedback==='retry'||(feedback==='paused'&&!expanded))&&<button className="di-thumbnail-preview" type="button" onClick={()=>playVideo(feedback==='retry')} aria-label={(feedback==='retry'?'Retry preview for ':'Resume preview for ')+entry.name}>
     {feedback==='retry'?<><RotateCcw size={18}/> Retry</>:<><Play size={18}/> Resume</>}
    </button>}
-   {activeSrc&&ready&&<PreviewSoundButton name={entry.name} muted={muted} onClick={toggleMusic}/>}
+   {activeSrc&&ready&&!entry.previewOnly&&<PreviewSoundButton name={entry.name} muted={muted} onClick={toggleMusic}/>}
   </div>
-  {showDetails&&<TemplateCardDetails name={entry.name} kind="video" templateId={entry.id} useHref={useHref} templateCode={entry.templateCode} microDescription={entry.microDescription} detailsHref={templateDetailsPath(entry.id,'video')} amountPaise={entry.quote?.basePaise} originalPaise={entry.originalPaise} offerLabel={entry.offerLabel}/>}
-  {failed&&<small className="di-card-status" role="status">Preview could not load. Try again or use this template.</small>}
+  {showDetails&&<TemplateCardDetails name={entry.name} kind="video" templateId={entry.id} useHref={entry.previewOnly?undefined:useHref} templateCode={entry.templateCode} microDescription={entry.microDescription} detailsHref={templateDetailsPath(entry.id,'video')} amountPaise={entry.quote?.basePaise} originalPaise={entry.originalPaise} offerLabel={entry.offerLabel}/>}
+  {failed&&<small className="di-card-status" role="status">Preview could not load. Try again.</small>}
  </article>}</TemplatePreviewDialog>;
 }
 export default function VideoCollection({limit,library=false,query='',tradition='all',setting='all',collection='all',sort='default',onClearQuery}:{limit?:number;library?:boolean;query?:string;tradition?:string;setting?:string;collection?:string;sort?:string;onClearQuery?:()=>void}){
