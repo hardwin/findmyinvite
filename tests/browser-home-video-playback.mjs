@@ -9,7 +9,7 @@ const catalog=await videoPublicCatalog({
  env:{VIDEO_PERSONALISE_ENABLED:'1'},identify:async rows=>rows,
  musicLoader:async()=>({tracks:[{id:'wedding-bells-original'}],assignments:[]}),
 });
-assert.equal(catalog.templates.filter(t=>!t.previewOnly).length,5);
+assert.equal(catalog.templates.filter(t=>!t.previewOnly).length,6);
 const wedding=catalog.templates[0];
 const weddingBytes=await readFile('dist'+wedding.mobilePreview);
 let interrupt=false,restored=false;

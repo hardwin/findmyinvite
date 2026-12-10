@@ -12,6 +12,7 @@ import {videoDefaultMusic} from '../server/video-music.mjs';
 import {videoPrice} from '../server/video-payments.mjs';
 import {isPublicVideo} from '../shared/video-visibility.mjs';
 import {usesOriginalOrangeTreeAudio,usesOriginalTrackedAudio} from '../shared/music-selection.mjs';
+import {catalogPreviewPlayback} from '../shared/catalog-preview-playback.mjs';
 import {orangeTreeDefinition,orangeTreeText,ORANGE_TREE_ID,ORANGE_TREE_MUSIC,ORANGE_TREE_MUSIC_ID} from '../shared/under-the-orange-tree-video.mjs';
 
 const read=path=>readFile(new URL('../public'+path,import.meta.url));
@@ -78,6 +79,12 @@ for(const {definition,format,current,revisions,staged} of TRACKED_FILMS){
    assert.deepEqual(config.master,await loadVideoMaster(id,current));
    assert.throws(()=>assertMaster(config.master,{released:true}),/prepared/);
    if(definition.lockedMusic?.mode==='library')assert.deepEqual(config.defaults.music,definition.lockedMusic);
+  }else if(id===ORANGE_TREE_ID){
+   assert.equal(isPublicVideo(id),true);
+   const config=await videoConfig({VIDEO_PERSONALISE_ENABLED:'1'},id,{tracks:[],assignments:[]});
+   assert.equal(config.ready,true);
+   assert.equal(assertMaster(config.master,{released:true}),config.master);
+   assert.deepEqual(config.defaults.music,ORANGE_TREE_MUSIC);
   }
  });
 }
@@ -104,6 +111,7 @@ test('the orange grove locks Perfect with no silence option',async()=>{
  const sha=b=>createHash('sha256').update(b).digest('hex');
  assert.equal(sha(await readFile(new URL('../public/assets/music-library/under-the-orange-tree-original.m4a',import.meta.url))),master.assets.audio.sha256);
  assert.equal(master.assets.audio.sha256,'8f98f2fc39e5c4b8e9d67cc3307cbb715776a9091ed0eea6f372d48d1f59c4ea');
+ assert.equal(catalogPreviewPlayback(ORANGE_TREE_ID,'/assets/video-masters/under-the-orange-tree-v1/catalog-preview-v1.mp4',ORANGE_TREE_MUSIC).embeddedMusic,true);
 });
 test('the orange grove takes all personal details from the form and formats each board independently',()=>{
  const {id,defaults,example}=orangeTreeDefinition;

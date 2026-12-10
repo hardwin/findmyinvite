@@ -9,7 +9,7 @@ export const TRACKED_FILMS=[
  {definition:WEDDING_BELLS_DEFINITION,offer:'christmas',format:weddingBellsText,output:WEDDING_BELLS_OUTPUT,current:WEDDING_BELLS_CURRENT_VERSION,
   revisions:{1:{},2:{surfaces:'surfaces-tracked-v1.json',restoration:'tracked-visibility-v1.mp4'}}},
  {definition:orangeTreeDefinition,offer:'christmas',format:orangeTreeText,output:{width:720,height:1280,fps:30,frames:1125,duration:37.5},current:1,
-  revisions:{1:{cleanPlate:true,surfaces:'surfaces-v1.json',background:'plate-v1.mp4'}},staged:true}
+  revisions:{1:{cleanPlate:true,surfaces:'surfaces-v1.json',background:'plate-v1.mp4'}}}
 ];
 const registry=new Map(TRACKED_FILMS.map(film=>[film.definition.id,film]));
 export const trackedFilm=id=>registry.get(id);
