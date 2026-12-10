@@ -57,7 +57,7 @@
 .vp-form-body>h2:focus { outline: none; }
 .vp-form p { font-size: 14px; line-height: 1.6; color: var(--vp-muted); }
 .vp-form p.vp-eyebrow { font-size: 11px; color: var(--vp-accent); }
-.vp-form p.vp-scene-note { margin: -12px 0 20px; font-size: 13px; }
+.vp-form p.vp-scene-note { margin: 0 0 16px; font-size: 13px; }
 .vp-shared-detail { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--vp-border); padding: 12px 0; }
 .vp-shared-detail small { color: var(--vp-muted); }
 .vp-shared-detail p { margin: 4px 0 0; white-space: pre-line; overflow-wrap: anywhere; }

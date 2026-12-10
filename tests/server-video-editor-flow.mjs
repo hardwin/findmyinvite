@@ -6,7 +6,7 @@ import {TEMPLE_DEFAULTS,TEMPLE_FORM} from '../shared/temple-video.mjs';
 import {VIDEO_CATALOG} from '../shared/video-catalog.mjs';
 import {uploadScenes} from '../shared/scene-uploads.mjs';
 import {formErrors} from '../shared/template-forms.mjs';
-import {WEDDING_BELLS_ID} from '../shared/wedding-bells-video.mjs';
+import {TRACKED_FILMS} from '../shared/tracked-films.mjs';
 import {videoDefinition,normalizeVideoContent,VIDEO_FORM} from '../shared/video-personalization.mjs';
 test('scene sections and old numeric bookmarks resume the corresponding section without changing purchase or photos',()=>{
  assert.deepEqual(TEMPLE_FORM.steps.map(s=>s.id),['title','invitation','groom','bride','parents','ceremony','venue','reception','hosts','closing','music','review']);
@@ -83,7 +83,7 @@ test('reverting a character retains saved assets and music but removes it and st
 
 
 test('all video definitions inherit the same form navigation, required fields and photo capability',()=>{
- const designs=[...VIDEO_CATALOG,videoDefinition('temple-v1'),videoDefinition('kerala-christian-v1'),videoDefinition(WEDDING_BELLS_ID),videoDefinition('film-oonjal-v1',3)];
+ const designs=[...VIDEO_CATALOG,videoDefinition('temple-v1'),videoDefinition('kerala-christian-v1'),...TRACKED_FILMS.map(f=>f.definition),videoDefinition('film-oonjal-v1',3)];
  for(const design of designs){
   const count=uploadScenes(design).length,form=videoEditorForm(design.form,count);
   assert.equal(form.steps.filter(s=>s.id==='characters').length,count?1:0,design.id);

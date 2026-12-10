@@ -4,7 +4,8 @@ import {createHmac,randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {PGlite} from '@electric-sql/pglite';
-import {BLACK_FRIDAY_START,BLACK_FRIDAY_END,videoQuote} from '../shared/video-pricing.mjs';
+import {TRACKED_FILMS} from '../shared/tracked-films.mjs';
+import {BLACK_FRIDAY_START,BLACK_FRIDAY_END,videoQuote,videoOffer} from '../shared/video-pricing.mjs';
 import {videoPaymentService,videoInvitationId,promoDigest,validVideoPromo} from '../server/video-payments.mjs';
 import {collectEvent,recordVideoCheckout} from '../server/owner/events.mjs';
 import {get,list} from '../server/owner/store.mjs';
@@ -125,8 +126,9 @@ test('HTTP render endpoint rejects invented paid flags and unauthenticated reque
  finally{await harness.close();for(const key of Object.keys(process.env))if(!(key in before))delete process.env[key];Object.assign(process.env,before);}
 });
 
-test('Wedding Bells advertises and charges ₹699 plus GST, with free standard videos',async()=>{
- const f=fixture(),id=randomUUID(),tid='wedding-bells-v1';
+for(const {definition,offer} of TRACKED_FILMS)if(offer==='christmas')test(definition.name+' advertises the Christmas offer and charges ₹699 plus GST',async()=>{
+ const f=fixture(),id=randomUUID(),tid=definition.id;
+ assert.deepEqual(videoOffer(tid),{basePaise:69900,originalPaise:159900,offerLabel:'Christmas Offer',tier:'premium'});
  assert.equal((await f.service.status(owner,id,tid)).amount,82482);
  const order=await f.service.order(owner,id,tid);assert.equal(order.amount,82482);assert.equal(order.quote.basePaise,69900);assert.equal(order.quote.taxPaise,12582);assert.equal(f.created[0].amount,82482);
  const p=f.captured(order,{amount:82482});assert.equal((await f.service.verify(owner,id,tid,f.response(p))).unlocked,true);

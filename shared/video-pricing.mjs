@@ -1,4 +1,5 @@
 import {LOTUS_ID} from './lotus-courtyard-video.mjs';
+import {trackedFilm} from './tracked-films.mjs';
 import {isFreeVideo} from './video-access.mjs';
 import {ANBIL_AVAN_ID} from './anbil-avan-video.mjs';
 // Base price per saved invitation. GST is added at checkout; edits and retries are included.
@@ -10,7 +11,7 @@ export const BLACK_FRIDAY_END = BLACK_FRIDAY_START + 48 * 60 * 60 * 1000;
 
 export function videoOffer(templateId, now = Date.now()){
  if(templateId===LOTUS_ID)return {basePaise:39900,originalPaise:0,offerLabel:'',tier:'premium'};
- if(templateId==='wedding-bells-v1')return {basePaise:69900,originalPaise:159900,offerLabel:'Christmas Offer',tier:'premium'};
+ if(trackedFilm(templateId)?.offer==='christmas')return {basePaise:69900,originalPaise:159900,offerLabel:'Christmas Offer',tier:'premium'};
  if(['film-oonjal-v1','film-were-next-v1'].includes(templateId))return {basePaise:29900,originalPaise:0,offerLabel:'',tier:'premium'};
  if(templateId===ANBIL_AVAN_ID){
   const active=now>=BLACK_FRIDAY_START&&now<BLACK_FRIDAY_END;

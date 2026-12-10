@@ -1,3 +1,4 @@
+import {trackedFilmIds} from '../shared/tracked-films.mjs';
 import {VIDEO_CATALOG} from '../shared/video-catalog.mjs';
 import {PUBLIC_VIDEO_IDS} from '../shared/video-visibility.mjs';
 import previewMedia from '../shared/catalog-preview-media.mjs';
@@ -10,7 +11,7 @@ import {videoPrice} from './video-payments.mjs';
 // Details/share pages and the storefront must resolve the same deployed catalog,
 // including a newly staged design that has not reached the production alias yet.
 export async function videoPublicCatalog({includeHidden=false,env=process.env,musicLoader=videoMusicCatalog,configLoader=videoConfig,identify=withCatalogIdentity}={}){
- const ids=includeHidden?['wedding-bells-v1','temple-v1','kerala-christian-v1',...VIDEO_CATALOG.map(d=>d.id)]:PUBLIC_VIDEO_IDS;
+ const ids=includeHidden?[...trackedFilmIds,'temple-v1','kerala-christian-v1',...VIDEO_CATALOG.map(d=>d.id)]:PUBLIC_VIDEO_IDS;
  let musicUnavailable=false;
  const catalog=await musicLoader().catch(()=>{musicUnavailable=true;return {tracks:[],assignments:[]};});
  const results=await Promise.allSettled(ids.map(async id=>{

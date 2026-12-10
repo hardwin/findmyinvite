@@ -1,4 +1,5 @@
 import {method,respond,fail} from './core.mjs';
+import {trackedFilm} from '../shared/tracked-films.mjs';
 import {videoPublicCatalog} from './video-public-catalog.mjs';
 import {withCatalogIdentity} from './catalog-identity.mjs';
 import {operator} from './template-cms.mjs';
@@ -27,7 +28,7 @@ export default async function handler(req,res){try{
  await requireVideoVisibility(req,templateId,q.get('invitationId'),assistance);
  const requested=q.get('masterVersion');
  const version=isVersionedVideo(templateId)&&(requested||templateId!=='film-oonjal-v1')
-  ?videoMasterVersion(templateId,Number(requested||(['wedding-bells-v1','film-were-next-v1','film-anbil-avan-v1','film-lotus-courtyard-v1'].includes(templateId)?1:3))):undefined;
+  ?videoMasterVersion(templateId,Number(requested||(trackedFilm(templateId)||['film-were-next-v1','film-anbil-avan-v1','film-lotus-courtyard-v1'].includes(templateId)?1:3))):undefined;
  const config=await videoConfig(process.env,templateId,undefined,version);
  return respond(res,200,{...(await withCatalogIdentity([config],'video'))[0],price:videoPrice(process.env,templateId)});
 }catch(error){fail(res,error);}}

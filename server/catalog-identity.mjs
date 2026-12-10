@@ -2,12 +2,12 @@ import {db,HttpError} from './core.mjs';
 import {identityFields,validateMicroDescription} from '../shared/catalog-identity.mjs';
 import {VIDEO_CATALOG} from '../shared/video-catalog.mjs';
 import {videoDefinition,DEFAULT_VIDEO_ID,VIDEO_ID} from '../shared/video-personalization.mjs';
-import {WEDDING_BELLS_ID} from '../shared/wedding-bells-video.mjs';
+import {trackedFilmIds} from '../shared/tracked-films.mjs';
 import descriptions from '../shared/catalog-descriptions.json' with {type:'json'};
 
 // Operator-triggered registration for code-defined videos, with no renumbering or
 // overwriting of descriptions already edited in the CMS.
-const diyIds=[WEDDING_BELLS_ID,DEFAULT_VIDEO_ID,VIDEO_ID,...VIDEO_CATALOG.map(row=>row.id)];
+const diyIds=[...trackedFilmIds,DEFAULT_VIDEO_ID,VIDEO_ID,...VIDEO_CATALOG.map(row=>row.id)];
 export function videoNames(legacyRows=[]){
  const names=new Map(legacyRows.map(row=>[row.id,row.customer_name||row.name]));
  for(const id of diyIds)names.set(id,videoDefinition(id).name);

@@ -1,0 +1,155 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {trackedFilmEdits} from './fixtures/tracked-film-edits.mjs';
+import {TRACKED_FILMS,layerVisibility} from '../shared/tracked-films.mjs';
+import {videoDefinition,assertMaster,normalizeVideoContent,trackAt,MUSIC} from '../shared/video-personalization.mjs';
+import {pinVideoMasterVersion,videoNewOrSavedVersion} from '../shared/video-master-version.mjs';
+import {inkVisibility} from '../src/video/film-ink.mjs';
+import {loadVideoMaster,videoConfig} from '../server/video-personalise.mjs';
+import {videoDefaultMusic} from '../server/video-music.mjs';
+import {videoPrice} from '../server/video-payments.mjs';
+import {isPublicVideo} from '../shared/video-visibility.mjs';
+import {usesOriginalOrangeTreeAudio,usesOriginalTrackedAudio} from '../shared/music-selection.mjs';
+import {orangeTreeDefinition,orangeTreeText,ORANGE_TREE_ID,ORANGE_TREE_MUSIC,ORANGE_TREE_MUSIC_ID} from '../shared/under-the-orange-tree-video.mjs';
+
+const read=path=>readFile(new URL('../public'+path,import.meta.url));
+for(const {definition,format,current,revisions,staged} of TRACKED_FILMS){
+ const {id,form,defaults}=definition;
+ if(revisions[current].cleanPlate)test(id+' uses each edited line and preserves intentionally cleared optional text',()=>{
+  const questions=form.steps.flatMap(s=>s.questions);
+  const answers=trackedFilmEdits[id]||definition.example;
+  const renderValues=input=>format(normalizeVideoContent(input,{templateId:id,complete:true}));
+  const values=renderValues(answers),example=renderValues(definition.example);
+  for(const {path,type,required} of questions){
+   if(trackedFilmEdits[id]){
+    assert.notEqual(answers[path],definition.example[path],path+' should exercise a different answer');
+    assert.notEqual(values[path],example[path],path+' must update in the export');
+   }
+   if(type!=='text')continue;
+   const alternate=answers[path]==='One'?'Two':'One';
+   const edited=renderValues({...answers,[path]:alternate});
+   assert.deepEqual(edited,{...values,[path]:alternate},path+' must be independently editable');
+   if(!required)assert.equal(renderValues({...answers,[path]:''})[path],'',path+' must stay empty');
+  }
+ });
+ test(id+' binds the current definition, draft revision, clean plate and scene steps',async()=>{
+  assert.equal(videoDefinition(id),definition);
+  assert.equal(videoNewOrSavedVersion(id,null),current);
+  assert.equal(videoNewOrSavedVersion(id,{}),1);
+  for(const v of Object.keys(revisions).map(Number)){
+   assert.equal(pinVideoMasterVersion(id,{masterVersion:v},{payload:{masterVersion:v}}),v);
+   const master=await loadVideoMaster(id,v);
+   assert.equal(master.version,v);
+   const data=JSON.parse(await read(master.assets.surfaces.path));
+   assert.deepEqual(master.scenes.map(s=>s.id),form.steps.filter(s=>s.questions.length).map(s=>s.scene));
+   assert.deepEqual(master.scenes.map(s=>s.id),data.scenes.map(s=>s.id));
+   if(!revisions[v].cleanPlate)continue;
+   assert.throws(()=>assertMaster({...master,cleanTextRanges:[]}),/text-free/);
+   const values=format(normalizeVideoContent(definition.example,{templateId:id,complete:true}));
+   for(const s of data.scenes){
+    const step=form.steps.find(q=>q.scene===s.id),hold=master.scenes.find(m=>m.id===s.id).reviewFrame;
+    assert.deepEqual(new Set(s.fields.map(f=>f.binding)),new Set(step.questions.map(q=>q.path)));
+    for(const field of s.fields){
+     assert.ok(values[field.binding],field.binding);
+     assert.ok(inkVisibility(field,hold,[.1,.9]).edge>=.9,field.binding);
+    }
+    if(s.tracking){
+     assert.ok(s.keyframes.some(k=>k.frame===s.tracking.anchor));
+     for(const [i,key] of s.keyframes.entries()){
+      assert.equal(key.frame,s.keyframes[0].frame+i);
+      assert.equal(key.corners.length,4);
+      assert.ok(key.corners.flat().every(Number.isFinite));
+     }
+    }
+    for(let frame=s.start;frame<s.end;frame++){
+     assert.deepEqual(layerVisibility(master,frame,true),{restore:false,text:true});
+     const [a,b,c,d]=trackAt(s.keyframes,frame).corners;
+     assert.ok(a[0]<b[0]&&d[0]<c[0]&&a[1]<d[1]&&b[1]<c[1]);
+    }
+   }
+   for(const a of Object.values(master.assets))assert.equal(createHash('sha256').update(await read(a.path)).digest('hex'),a.sha256);
+  }
+  assert.throws(()=>normalizeVideoContent({...defaults,photos:{couple:{}}},{templateId:id}),/original characters/);
+  if(staged){
+   const config=await videoConfig({VIDEO_PERSONALISE_ENABLED:'1'},id,{tracks:[],assignments:[]});
+   assert.equal(config.ready,false);assert.equal(isPublicVideo(id),false);
+   assert.deepEqual(config.master,await loadVideoMaster(id,current));
+   assert.throws(()=>assertMaster(config.master,{released:true}),/prepared/);
+   if(definition.lockedMusic?.mode==='library')assert.deepEqual(config.defaults.music,definition.lockedMusic);
+  }
+ });
+}
+test('the orange grove has the same Christmas price as Wedding Bells',()=>{
+ const price=videoPrice({},orangeTreeDefinition.id);
+ assert.deepEqual(price,videoPrice({},'wedding-bells-v1'));
+ assert.equal(price.amount,82482);
+});
+test('the orange grove locks Perfect with no silence option',async()=>{
+ assert.equal(orangeTreeDefinition.lockedMusic,ORANGE_TREE_MUSIC);
+ assert.equal(orangeTreeDefinition.musicLabel,'Perfect');
+ assert.equal(MUSIC[ORANGE_TREE_MUSIC_ID].label,'Perfect');
+ assert.equal(orangeTreeDefinition.form.steps.some(s=>s.id==='music'),false);
+ assert.equal(orangeTreeDefinition.form.steps.at(-1).id,'review');
+ assert.deepEqual(videoDefaultMusic(ORANGE_TREE_ID,{tracks:[],assignments:[]}),ORANGE_TREE_MUSIC);
+ assert.notEqual(videoDefaultMusic(ORANGE_TREE_ID,{tracks:[],assignments:[]}).mode,'none');
+ assert.doesNotMatch(MUSIC[ORANGE_TREE_MUSIC_ID].credit,/trimmed|faded/i);
+ const master=await loadVideoMaster(ORANGE_TREE_ID);
+ const content=normalizeVideoContent({...orangeTreeDefinition.example,music:{mode:'none'}},{templateId:ORANGE_TREE_ID,complete:true});
+ assert.deepEqual(content.music,ORANGE_TREE_MUSIC);
+ assert.equal(usesOriginalOrangeTreeAudio(master,content.music),true);
+ assert.equal(usesOriginalTrackedAudio(master,content.music),true);
+ assert.equal(usesOriginalOrangeTreeAudio(master,{mode:'library',id:'heartwarming'}),false);
+ const sha=b=>createHash('sha256').update(b).digest('hex');
+ assert.equal(sha(await readFile(new URL('../public/assets/music-library/under-the-orange-tree-original.m4a',import.meta.url))),master.assets.audio.sha256);
+ assert.equal(master.assets.audio.sha256,'8f98f2fc39e5c4b8e9d67cc3307cbb715776a9091ed0eea6f372d48d1f59c4ea');
+});
+test('the orange grove takes all personal details from the form and formats each board independently',()=>{
+ const {id,defaults,example}=orangeTreeDefinition;
+ const options={templateId:id,complete:true};
+ for(const field of ['bride','groom','church','address','receptionVenue','receptionAddress','receptionTime','weddingDate','receptionDate'])assert.equal(orangeTreeText(defaults)[field],'');
+ const edit=normalizeVideoContent({...example,bride:'Emilia',groom:'Stephen',weddingDate:'2028-02-29',receptionDate:'2028-03-01',receptionTime:'00:05',address:''},options);
+ const result=orangeTreeText(edit);
+ assert.equal(result.bride,'Emilia');assert.equal(result.groom,'Stephen');
+ assert.equal(result.address,'');assert.equal(result.weddingDate,'29.02.2028');
+ assert.equal(result.receptionDate,'1 March 2028');assert.equal(result.receptionTime,'12:05 AM');
+ assert.throws(()=>normalizeVideoContent({...edit,weddingDate:'2027-02-29'},options),/valid date/);
+ assert.throws(()=>normalizeVideoContent({...edit,groom:''},options),/groom/);
+});
+test('write-on keys are absolute and scale to the actual ink of the replacement text',()=>{
+ const field={write:[[20,0],[30,.25],[60,1]],opacity:[[60,1],[75,0]]};
+ for(const bounds of [[.08,.94],[.37,.51]]){
+  assert.ok(inkVisibility(field,60,bounds).edge>bounds[1]);
+  assert.equal(inkVisibility(field,75,bounds).opacity,0);
+  assert.ok(inkVisibility(field,19,bounds).edge<bounds[0]);
+  assert.ok(Math.abs(inkVisibility(field,40,bounds).edge-(bounds[0]+bounds[1])/2)<.0001);
+ }
+});
+
+test('tracked board lettering follows linked poses without stretching on near-still frames',async()=>{
+ let linked=0;
+ for(const {definition,current,revisions} of TRACKED_FILMS){
+  if(!revisions[current].cleanPlate)continue;
+  const master=await loadVideoMaster(definition.id,current);
+  const surfaces=JSON.parse(await read(master.assets.surfaces.path));
+  if(!surfaces.scenes.some(s=>s.tracking&&s.inkSampling==='area'))continue;
+  const specs=JSON.parse(await readFile(new URL('../scripts/tracking/'+definition.id+'.json',import.meta.url)));
+  for(const scene of surfaces.scenes){
+   const spec=specs[scene.id];
+   if(!spec?.landmarks)continue;
+   assert.equal(scene.inkSampling,'area');
+   assert.equal(scene.keyframes.length,spec.end-spec.start+1);
+   for(const [frame,dx,dy] of spec.landmarks.rigidSteps){
+    const first=trackAt(scene.keyframes,frame-1).corners;
+    const last=trackAt(scene.keyframes,frame).corners;
+    for(let i=0;i<4;i++){
+     assert.ok(Math.abs(last[i][0]-first[i][0]-dx)<.002);
+     assert.ok(Math.abs(last[i][1]-first[i][1]-dy)<.002);
+    }
+    linked++;
+   }
+  }
+ }
+ assert.ok(linked>0);
+});

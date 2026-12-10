@@ -4,8 +4,9 @@ import seeds from './music-seeds.json' with {type:'json'};
 import {validMusicId,oonjalRecordingId} from './music-selection.mjs';
 import {TEMPLE_ID,TEMPLE_FORM,TEMPLE_DEFAULTS} from './temple-video.mjs';
 import {catalogVideo} from './video-catalog.mjs';
-import {WEDDING_BELLS_ID,WEDDING_BELLS_DEFINITION,WEDDING_BELLS_OUTPUT} from './wedding-bells-video.mjs';
+import {trackedFilm,assertTrackedMaster} from './tracked-films.mjs';
 import {ANBIL_AVAN_ID,ANBIL_AVAN_MUSIC_ID,isAnbilAvanMaster} from './anbil-avan-video.mjs';
+import {ORANGE_TREE_MUSIC_ID} from './under-the-orange-tree-video.mjs';
 
 export const VIDEO_ID='kerala-christian-v1';
 export const LAYER_ORDER=Object.freeze(['background','characters','boards','text','petals']);
@@ -34,13 +35,13 @@ const designerOonjal={...baseOonjal,photoSlots:[],defaults:oonjalDetails(baseOon
  form:{...baseOonjal.form,steps:baseOonjal.form.steps.map(step=>({...step,questions:step.questions.filter(q=>editableOonjalFields.includes(q.path))})).filter(step=>step.questions.length||step.id==='review')}};
 export function videoDefinition(id=DEFAULT_VIDEO_ID,masterVersion){
  if(id===designerOonjal.id&&masterVersion===3)return designerOonjal;
- if(id===WEDDING_BELLS_ID)return WEDDING_BELLS_DEFINITION;
+ const film=trackedFilm(id);if(film)return film.definition;
  const catalog=catalogVideo(id);if(catalog)return catalog;
  if(id===TEMPLE_ID)return {id,form:TEMPLE_FORM,defaults:TEMPLE_DEFAULTS,name:'Temple Wedding',collection:'THE TEMPLE COLLECTION',description:'A golden temple, your favourite people, and words that are entirely yours.',filename:'temple-wedding.mp4'};
  if(id===VIDEO_ID)return {id,form:VIDEO_FORM,defaults:VIDEO_DEFAULTS,name:'Kerala Christian Wedding',collection:'THE KERALA CHRISTIAN COLLECTION',description:'A sunlit church, your favourite people, and words that are entirely yours.',filename:'christian-wedding.mp4'};
  throw Error('This video template is unavailable.');
 }
-const seedMusic=Object.fromEntries(seeds.map(t=>[t.id,{path:t.asset,label:t.title,credit:t.credit+(['wedding-bells-original',ANBIL_AVAN_MUSIC_ID].includes(t.id)?'':' Trimmed and faded for this invitation.'),license:t.licenseUrl}]));
+const seedMusic=Object.fromEntries(seeds.map(t=>[t.id,{path:t.asset,label:t.title,credit:t.credit+(['wedding-bells-original',ANBIL_AVAN_MUSIC_ID,ORANGE_TREE_MUSIC_ID].includes(t.id)?'':' Trimmed and faded for this invitation.'),license:t.licenseUrl}]));
 export const MUSIC={...seedMusic,canon:seedMusic['canon-in-d']};
 /** @param {object} input @param {{complete?:boolean,templateId?:string,masterVersion?:number,sceneChecks?:Record<string,string>}} options */
 export function normalizeVideoContent(input,{complete=false,templateId=VIDEO_ID,masterVersion,sceneChecks}={}){
@@ -55,7 +56,7 @@ export function normalizeVideoContent(input,{complete=false,templateId=VIDEO_ID,
   out[question.path]=v.trim().normalize('NFC');
  }
  out.photos={};
- if(templateId===WEDDING_BELLS_ID&&Object.keys(input.photos||{}).length)throw Error('Wedding Bells currently preserves the original characters.');
+ if(definition.rendererVersion==='tracked-film-v1'&&Object.keys(input.photos||{}).length)throw Error(definition.name+' currently preserves the original characters.');
  const catalog=catalogVideo(templateId),characterSet=!!definition.characterProfile;
  // Character layers come from reviewed legacy sets or transparent scene uploads.
  const modes=characterSet?['prepared','cutout']:catalog?['frame','cutout']:['cutout','frame','prepared'];
@@ -92,17 +93,7 @@ export function trackAt(track,frame){
  return {frame,opacity:mix(a.opacity??1,b.opacity??1),corners:a.corners.map((p,i)=>p.map((v,j)=>mix(v,b.corners[i][j])))};
 }
 export function assertMaster(m,{released=false}={}){
- if(m?.rendererVersion==='tracked-film-v1'){
-  if(m.id!==WEDDING_BELLS_ID||![1,2].includes(m.version)||Object.entries(WEDDING_BELLS_OUTPUT).some(([k,v])=>m.output?.[k]!==v))throw Error('Unsupported tracked film master.');
-  if(m.scenes?.length!==9||m.scenes[0].start!==0||m.scenes.at(-1).end!==832||m.scenes.some((s,i)=>!Number.isInteger(s.start)||!Number.isInteger(s.end)||s.start>=s.end||(i&&s.start!==m.scenes[i-1].end)))throw Error('Invalid tracked film timeline.');
-  if(m.cleanTextRanges!==undefined&&(!Array.isArray(m.cleanTextRanges)||m.cleanTextRanges.some((r,i)=>!Number.isInteger(r.start)||!Number.isInteger(r.end)||r.start<0||r.end>m.output.frames||r.start>=r.end||(i&&r.start<m.cleanTextRanges[i-1].end))))throw Error('Invalid text-free frame range.');
-  for(const id of ['background','restoration','surfaces'])if(!m.assets?.[id])throw Error('Missing tracked film asset.');
-  for(const a of Object.values(m.assets))if(!a.path?.startsWith('/assets/video-masters/'+WEDDING_BELLS_ID+'/')||a.path.includes('..')||!/^[a-f0-9]{64}$/.test(a.sha256||''))throw Error('Invalid tracked film asset.');
-  if(m.version===2&&(m.assets.surfaces.path!=='/assets/video-masters/wedding-bells-v1/surfaces-tracked-v1.json'||m.assets.restoration.path!=='/assets/video-masters/wedding-bells-v1/tracked-visibility-v1.mp4'))throw Error('Unsupported tracked film revision.');
-  // Owner-approved public trial: immutable render proofs and a qualified cloud worker.
-  if(released&&(!m.release?.approved||m.release.rendererVersion!==m.rendererVersion||!['default','personalized'].every(k=>/^[a-f0-9]{64}$/.test(m.release?.proofs?.[k]||''))||!m.release.cloudVerified))throw Error('Wedding Bells is still being prepared.');
-  return m;
- }
+ if(m?.rendererVersion==='tracked-film-v1')return assertTrackedMaster(m,released);
  if(m?.rendererVersion==='scene-film-v1'){
   const definition=catalogVideo(m.id),o=m.output;
   const correctedOonjal=m.assetRevision===2;

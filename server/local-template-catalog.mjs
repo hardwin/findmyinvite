@@ -1,3 +1,6 @@
+import {trackedFilm} from '../shared/tracked-films.mjs';
+import {videoConfig} from './video-personalise.mjs';
+import {videoPrice} from './video-payments.mjs';
 import {withCatalogIdentity,versionIdentity} from './catalog-identity.mjs';
 import {templateForm} from './template-forms.mjs';
 import {withTemplateMusic,withFormMusic} from './website-music.mjs';
@@ -18,6 +21,20 @@ export async function readLocalReleaseIds(file=localReleaseFile){
 
 export async function localTemplateCatalog(req,res,{readIds=readLocalReleaseIds,readVersion=version,query=db}={}){
  const url=new URL(req.url,'http://localhost');
+ // Local-only form review for unreleased films. Read the actual locked master
+ // and leave the normal export, purchase and public visibility gates in place.
+ if(req.method==='GET'&&url.pathname==='/api/video-personalise'&&(url.searchParams.get('action')||'template')==='template'){
+  const id=url.searchParams.get('template'),film=trackedFilm(id);
+  if(film?.staged){
+   try{
+    const version=Number(url.searchParams.get('masterVersion')||film.current);
+    const library=film.definition.lockedMusic?.mode==='none'?{tracks:[],assignments:[]}:undefined;
+    const config=await videoConfig(process.env,id,library,version);
+    respond(res,200,{...config,price:videoPrice(process.env,id)});
+   }catch(error){fail(res,error);}
+   return true;
+  }
+ }
  if(req.method!=='GET'||url.pathname!=='/api/templates')return false;
  const action=url.searchParams.get('action');
  if(!['public','version','preview','editor'].includes(action))return false;

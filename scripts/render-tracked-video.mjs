@@ -8,17 +8,18 @@ import {once} from 'node:events';
 import puppeteer from 'puppeteer-core';
 import ffmpeg from 'ffmpeg-static';
 import {assertMaster,normalizeVideoContent,MUSIC} from '../shared/video-personalization.mjs';
+import {usesOriginalTrackedAudio} from '../shared/music-selection.mjs';
 import {browserPath,serve,digest,verifyVideo,command} from './render-personalized-video.mjs';
 const publicRoot=resolve(import.meta.dirname,'../public');
 function asset(path){const file=resolve(publicRoot,'.'+path);if(!file.startsWith(publicRoot+sep))throw Error('Invalid film asset path.');return file;}
 export async function renderTrackedVideo({master,content,photos={},audioFile,output,reviewFrames,requireRelease=true,onProgress=()=>{}}){
  assertMaster(master,{released:requireRelease});content=normalizeVideoContent(content,{complete:true,templateId:master.id});
- if(Object.keys(photos).length)throw Error('Wedding Bells preserves the original moving characters.');
+ if(Object.keys(photos).length)throw Error('This film preserves the original moving characters.');
  for(const a of Object.values(master.assets))if(digest(await readFile(asset(a.path)))!==a.sha256)throw Error('Tracked film asset checksum mismatch.');
  const temp=await mkdtemp(join(tmpdir(),'fmi-tracked-'));let browser,server,encoder;
  try{
   await mkdir(join(temp,'source'));await mkdir(join(temp,'restoration'));
-  // Both locked films already have exactly 832 source frames at 30 fps. An fps
+  // The locked films already have the required frame cadence. An fps
   // filter can discard a frame when this AI film changes colour metadata mid-shot.
   // Decode by frame index and keep the filter counter stable across that change.
   const select=reviewFrames?`select='${reviewFrames.map(f=>`eq(n,${f})`).join('+')}'`:'null';
@@ -37,7 +38,7 @@ export async function renderTrackedVideo({master,content,photos={},audioFile,out
   if(!initialized.ok)throw Object.assign(Error(initialized.message),initialized);
   const {fps,frames,duration}=master.output,audio=audioFile||(content.music.mode==='library'&&MUSIC[content.music.id]?asset(MUSIC[content.music.id].path):null);
   if(content.music.mode!=='none'&&!audio)throw Error('Selected music is unavailable.');
-  const original=!!audio&&content.music.mode==='library'&&content.music.id==='wedding-bells-original';
+  const original=!!audio&&usesOriginalTrackedAudio(master,content.music);
   const encodedVideo=original?join(temp,'silent-film.mp4'):output;
   let done;
   if(reviewFrames)await mkdir(output,{recursive:true});else{

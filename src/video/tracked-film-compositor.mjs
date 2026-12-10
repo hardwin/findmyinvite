@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import {weddingBellsText,weddingBellsCleanFrame,weddingBellsLayerVisibility} from '../../shared/wedding-bells-video.mjs';
+import {trackedFilm,cleanFrame,layerVisibility} from '../../shared/tracked-films.mjs';
+import {trackAt} from '../../shared/video-personalization.mjs';
+import {filmInk,inkVisibility} from './film-ink.mjs';
 import {treatmentAt,treatmentCorners,treatmentVisibility,treatedLettering,ornamentLettering} from './film-text-treatment.mjs';
 
 const W=720,H=1280;
@@ -10,10 +12,30 @@ function project(c,u,v){
  return [((x1-x0+g*x1)*u+(x3-x0+h*x3)*v+x0)/d,((y1-y0+g*y1)*u+(y3-y0+h*y3)*v+y0)/d];
 }
 function interpolate(keys,frame,column){let n=keys.findIndex(k=>k[0]>frame);if(n===0)return keys[0][column];if(n<0)return keys.at(-1)[column];const a=keys[n-1],b=keys[n],t=(frame-a[0])/(b[0]-a[0]);return a[column]+(b[column]-a[column])*t;}
-function cornersAt(scene,frame){const row=scene.trackByFrame.get(frame);if(!row)return null;const keys=scene.transition?.floatingKeys;if(!keys)return row.corners;const [x,y,w,h]=[1,2,3,4].map(i=>interpolate(keys,frame,i));return [[x,y],[x+w,y],[x+w,y+h],[x,y+h]];}
+function cornersAt(scene,frame){
+ if(scene.keyframes)return frame<scene.start||frame>=scene.end?null:trackAt(scene.keyframes,frame).corners;
+ const row=scene.trackByFrame.get(frame);if(!row)return null;const keys=scene.transition?.floatingKeys;if(!keys)return row.corners;const [x,y,w,h]=[1,2,3,4].map(i=>interpolate(keys,frame,i));return [[x,y],[x+w,y],[x+w,y+h],[x,y+h]];}
 const vertex=`attribute vec2 restoreUv;varying vec2 packedUv;varying vec2 fieldUv;varying vec2 screenUv;void main(){fieldUv=uv;packedUv=restoreUv;screenUv=vec2(position.x/720.0,1.0-position.y/1280.0);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`;
 const restoreFragment=`uniform sampler2D packed;uniform float focus;uniform float clipLeft;uniform float clipRight;uniform float restoreWarp;varying vec2 packedUv;varying vec2 fieldUv;varying vec2 screenUv;void main(){vec2 source=mix(screenUv,packedUv,restoreWarp);vec4 c=texture2D(packed,vec2(source.x*.5,source.y));float feather=smoothstep(0.0,.025,min(min(fieldUv.x,1.0-fieldUv.x),min(fieldUv.y,1.0-fieldUv.y)));float x=screenUv.x*720.0;float visible=smoothstep(clipLeft,clipLeft+2.0,x)*(1.0-smoothstep(clipRight-2.0,clipRight,x));gl_FragColor=vec4(c.rgb,feather*focus*visible);}`;
 const textFragment=`uniform sampler2D packed;uniform sampler2D lettering;uniform float focus;uniform float maskStrength;uniform float clipLeft;uniform float clipRight;varying vec2 fieldUv;varying vec2 screenUv;void main(){vec4 c=texture2D(lettering,fieldUv);float visible=mix(1.0,texture2D(packed,vec2(.5+screenUv.x*.5,screenUv.y)).r,maskStrength);float x=screenUv.x*720.0;visible*=smoothstep(clipLeft,clipLeft+2.0,x)*(1.0-smoothstep(clipRight-2.0,clipRight,x));gl_FragColor=vec4(c.rgb,c.a*visible*focus);}`;
+const inkFragment=`uniform sampler2D packed;uniform sampler2D lettering;
+ uniform float focus;uniform float edge;uniform float feather;
+ varying vec2 fieldUv;varying vec2 screenUv;
+ void main(){
+  #ifdef AREA_INK
+   // Average premultiplied coverage across one projected pixel. A single
+   // lookup can make thin strokes pulse during fractional-pixel motion.
+   vec2 u=dFdx(fieldUv)*.25, v=dFdy(fieldUv)*.25;
+   vec4 c=(texture2D(lettering,fieldUv-u-v)+texture2D(lettering,fieldUv+u-v)
+          +texture2D(lettering,fieldUv-u+v)+texture2D(lettering,fieldUv+u+v))*.25;
+   c.rgb/=max(c.a,.00001);
+  #else
+   vec4 c=texture2D(lettering,fieldUv);
+  #endif
+  float front=texture2D(packed,vec2(.5+screenUv.x*.5,screenUv.y)).r;
+  float written=1.0-smoothstep(edge-feather,edge+feather,fieldUv.x);
+  gl_FragColor=vec4(c.rgb,c.a*front*written*focus);
+ }`;
 function canvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c;}
 const image=src=>new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=()=>reject(Error('The film frame could not load.'));i.src=src;});
 async function seek(video,time){if(Math.abs(video.currentTime-time)<.0001&&video.readyState>=2)return;await new Promise((resolve,reject)=>{const done=()=>{clearTimeout(timer);video.removeEventListener('seeked',done);resolve();};const timer=setTimeout(()=>{video.removeEventListener('seeked',done);reject(Error('The invitation preview could not seek. Please retry.'));},10000);video.addEventListener('seeked',done);video.currentTime=time;});}
@@ -24,8 +46,9 @@ export class TrackedFilmCompositor {
   this.master=master;this.content=content;this.resolveAsset=resolveAsset;this.externalBackground=externalBackground;
   const data=await fetch(resolveAsset(master.assets.surfaces.path)).then(r=>{if(!r.ok)throw Error('The invitation surfaces could not load.');return r.json();});
   if(this.disposed)return;
-  this.data=data;this.motionTracks=new Map(Object.entries(data.motionTracks||{}).map(([id,track])=>[id,new Map(track.rows.map(row=>[row.frame,row.corners]))]));for(const s of data.scenes)s.trackByFrame=new Map(s.track.map(k=>[k.frame,k]));
-  await Promise.all(Object.entries(master.assets).filter(([,a])=>a.kind==='font').map(async([id,a])=>{const font=new FontFace('WeddingBells-'+id,`url(${resolveAsset(a.path)})`);await font.load();if(this.disposed)return;document.fonts.add(font);this.fonts.push(font);}));
+  this.data=data;this.motionTracks=new Map(Object.entries(data.motionTracks||{}).map(([id,track])=>[id,new Map(track.rows.map(row=>[row.frame,row.corners]))]));for(const s of data.scenes)if(s.track)s.trackByFrame=new Map(s.track.map(k=>[k.frame,k]));
+  this.fontFamily=data.fontFamily||'WeddingBells';
+  await Promise.all(Object.entries(master.assets).filter(([,a])=>a.kind==='font').map(async([id,a])=>{const font=new FontFace(this.fontFamily+'-'+id,`url(${resolveAsset(a.path)})`);await font.load();if(this.disposed)return;document.fonts.add(font);this.fonts.push(font);}));
   const loadMovie=async asset=>{const v=document.createElement('video');this.videos.push(v);v.crossOrigin='anonymous';v.playsInline=true;v.defaultMuted=true;v.muted=true;v.preload='auto';await new Promise((resolve,reject)=>{v.onloadeddata=resolve;v.onerror=()=>reject(Error('The invitation film could not load.'));v.src=resolveAsset(asset.path);v.load();});return v;};
   if(!externalBackground)[this.video,this.restoration]=await Promise.all([loadMovie(master.assets.background),loadMovie(master.assets.restoration)]);
   if(this.disposed){this.disposeMedia();return;}
@@ -41,17 +64,21 @@ export class TrackedFilmCompositor {
  setContent(content){
   this.content=content;if(!this.loaded)return;
   for(const l of this.layers||[]){this.scene.remove(l.restore,l.text);for(const m of [l.restore,l.text]){m.geometry.dispose();m.material.dispose();}l.texture.dispose();l.trialTexture?.dispose();}
-  this.meshes=[this.base];this.layers=[];const values=weddingBellsText(content);
+  this.meshes=[this.base];this.layers=[];const values=trackedFilm(this.master.id).format(content);
   for(const s of this.data.scenes)for(const field of [...s.fields,...(this.data.textTreatment?.scenes[s.id]?.ornament?[{binding:'__ornament',region:[0,0,1,1]}]:[])]){
    const treatment=this.data.textTreatment?.scenes[s.id],ornament=field.binding==='__ornament';
    const value=values[field.binding]||'',unchanged=value===(this.data.reference[field.binding]||'');
-   if(unchanged&&!ornament&&!s.track.some(row=>weddingBellsCleanFrame(this.master,row.frame)))continue;
-   const textCanvas=this.lettering(s,field,value),texture=new THREE.CanvasTexture(textCanvas);texture.minFilter=THREE.LinearFilter;texture.generateMipmaps=false;
+   if(unchanged&&!ornament&&!s.keyframes&&!s.track.some(row=>cleanFrame(this.master,row.frame)))continue;
+   if(field.box&&!value)continue;
+   const ink=field.box?filmInk(s,field,value,this.fontFamily):null;
+   const textCanvas=ink?.surface||this.lettering(s,field,value),texture=new THREE.CanvasTexture(textCanvas);texture.minFilter=THREE.LinearFilter;texture.generateMipmaps=false;
+   const areaInk=!!ink&&s.inkSampling==='area';
+   texture.premultiplyAlpha=areaInk;
    const style=treatment?.fields?.[field.binding];let trialTexture;
    if(style||ornament){trialTexture=new THREE.CanvasTexture(ornament?ornamentLettering(s,treatment.ornament):treatedLettering(s,field,value,this.data.reference[field.binding]||'',style));trialTexture.minFilter=THREE.LinearFilter;trialTexture.generateMipmaps=false;}
    const restore=this.makeMesh(new THREE.ShaderMaterial({uniforms:{packed:{value:this.packedTexture},focus:{value:1},clipLeft:{value:-1000},clipRight:{value:2000},restoreWarp:{value:0}},vertexShader:vertex,fragmentShader:restoreFragment,transparent:true,depthTest:false,depthWrite:false,side:THREE.DoubleSide}),1);
-   const text=this.makeMesh(new THREE.ShaderMaterial({uniforms:{packed:{value:this.packedTexture},lettering:{value:texture},focus:{value:1},maskStrength:{value:1},clipLeft:{value:-1000},clipRight:{value:2000}},vertexShader:vertex,fragmentShader:textFragment,transparent:true,depthTest:false,depthWrite:false,side:THREE.DoubleSide}),2);
-   this.layers.push({scene:s,field,restore,text,texture,trialTexture,unchanged,ornament});
+   const text=this.makeMesh(new THREE.ShaderMaterial({defines:areaInk?{AREA_INK:1}:{},uniforms:{packed:{value:this.packedTexture},lettering:{value:texture},focus:{value:1},maskStrength:{value:1},clipLeft:{value:-1000},clipRight:{value:2000},edge:{value:1},feather:{value:.01}},vertexShader:vertex,fragmentShader:ink?inkFragment:textFragment,transparent:true,depthTest:false,depthWrite:false,side:THREE.DoubleSide}),2);
+   this.layers.push({scene:s,field,bounds:ink?.bounds,restore,text,texture,trialTexture,unchanged,ornament});
   }
  }
  lettering(scene,field,value){
@@ -83,29 +110,52 @@ export class TrackedFilmCompositor {
   if(this.disposed||!this.loaded)return;frame=Math.max(0,Math.min(this.master.output.frames-1,Math.floor(frame)));const time=frame/this.master.output.fps;
   if(this.externalBackground){if(!backgroundUrl||!maskUrl)throw Error('A source frame and restoration frame are required.');[this.baseTexture.image,this.packedTexture.image]=await Promise.all([image(backgroundUrl),image(maskUrl)]);}
   else if(!live||!this.playing)await Promise.all(this.videos.map(v=>seek(v,time)));else if(Math.abs(this.restoration.currentTime-this.video.currentTime)>.06)await seek(this.restoration,this.video.currentTime);
+  // A live video's wall clock can be a frame ahead of the decoded picture.
+  // Use its presented timestamp even if React or the matte seek ran late.
+  if(live&&this.playing&&this.presentedFrame!=null)frame=this.presentedFrame;
   this.baseTexture.needsUpdate=true;this.packedTexture.needsUpdate=true;
-  for(const l of this.layers){const corners=cornersAt(l.scene,frame),treatment=treatmentAt(this.data,l.scene.id,frame),motion=this.motionTracks.get(l.scene.id),textCorners=motion?(motion.get(frame)||null):(treatment?treatmentCorners(treatment,frame):corners),visibility=weddingBellsLayerVisibility(this.master,frame,l.unchanged);
+  for(const l of this.layers){const corners=cornersAt(l.scene,frame),treatment=treatmentAt(this.data,l.scene.id,frame),motion=this.motionTracks.get(l.scene.id),textCorners=motion?(motion.get(frame)||null):(treatment?treatmentCorners(treatment,frame):corners),visibility=layerVisibility(this.master,frame,l.unchanged);
    l.restore.visible=!l.ornament&&!!corners&&visibility.restore;l.text.visible=!!textCorners&&(l.ornament?!!treatment:visibility.text);if(!corners&&!textCorners)continue;
    const blur=l.scene.transition?.blur,focus=blur?Math.max(0,Math.min(1,1-interpolate(blur,frame,1)/3)):1;
    const authored=treatment?treatmentVisibility(treatment,frame):{opacity:1,left:-1000,right:2000},u=l.text.material.uniforms;
-   u.focus.value=focus*authored.opacity;l.restore.material.uniforms.focus.value=focus*authored.opacity;
+   u.focus.value=focus*authored.opacity;
+   if(l.bounds){
+    const ink=inkVisibility(l.field,frame,l.bounds);
+    u.focus.value*=ink.opacity;u.edge.value=ink.edge;u.feather.value=ink.feather;
+    l.text.visible=l.text.visible&&u.focus.value>0&&ink.edge>l.bounds[0]-ink.feather;
+   }
+   l.restore.material.uniforms.focus.value=focus*authored.opacity;
    u.lettering.value=treatment&&l.trialTexture?l.trialTexture:l.texture;u.maskStrength.value=motion?1:(treatment?0:1);u.clipLeft.value=authored.left;u.clipRight.value=authored.right;
    l.restore.material.uniforms.clipLeft.value=authored.left;l.restore.material.uniforms.clipRight.value=authored.right;
-   if(corners&&!l.ornament){const [x,y,w,h]=l.field.region,[sw,sh]=l.scene.size,region=[[x/sw,y/sh],[(x+w)/sw,y/sh],[(x+w)/sw,(y+h)/sh],[x/sw,(y+h)/sh]],sourceCorners=region.map(([u,v])=>project(corners,u,v)),planar=!!treatment?.planarTrack&&!!textCorners;l.restore.material.uniforms.restoreWarp.value=planar?1:0;this.place(l.restore,planar?region.map(([u,v])=>project(textCorners,u,v)):sourceCorners,planar?sourceCorners:undefined);}if(textCorners)this.place(l.text,textCorners);
+   if(corners&&!l.ornament&&!l.bounds){const [x,y,w,h]=l.field.region,[sw,sh]=l.scene.size,region=[[x/sw,y/sh],[(x+w)/sw,y/sh],[(x+w)/sw,(y+h)/sh],[x/sw,(y+h)/sh]],sourceCorners=region.map(([u,v])=>project(corners,u,v)),planar=!!treatment?.planarTrack&&!!textCorners;l.restore.material.uniforms.restoreWarp.value=planar?1:0;this.place(l.restore,planar?region.map(([u,v])=>project(textCorners,u,v)):sourceCorners,planar?sourceCorners:undefined);}if(textCorners)this.place(l.text,textCorners);
   }
   this.renderer.render(this.scene,this.camera);
  }
  async setPlayback(playing,frame=0){
   if(!this.loaded||this.disposed)return;
   const revision=this.playbackRevision=(this.playbackRevision||0)+1;
+  this.stopFrameWatch();
   this.playing=false;this.videos.forEach(v=>v.pause());
   if(!playing)return;
   await Promise.all(this.videos.map(v=>seek(v,frame/this.master.output.fps)));
   if(this.disposed||revision!==this.playbackRevision)return;
+  if(this.video?.requestVideoFrameCallback&&this.data.scenes.some(s=>s.tracking)){
+   const tick=(_,info)=>{
+    if(this.disposed||revision!==this.playbackRevision)return;
+    const {fps,frames}=this.master.output;
+    this.presentedFrame=Math.min(frames-1,Math.max(0,Math.round(info.mediaTime*fps)));
+    this.frameWatch=this.video.requestVideoFrameCallback(tick);
+   };
+   this.frameWatch=this.video.requestVideoFrameCallback(tick);
+  }
   try{await Promise.all(this.videos.map(v=>v.play()));if(!this.disposed&&revision===this.playbackRevision)this.playing=true;}
-  catch(e){if(revision===this.playbackRevision){this.videos.forEach(v=>v.pause());throw e;}}
+  catch(e){if(revision===this.playbackRevision){this.stopFrameWatch();this.videos.forEach(v=>v.pause());throw e;}}
  }
  validateText(){if(!this.loaded)throw Error('The invitation is not ready.');}
- disposeMedia(){for(const v of this.videos){v.pause();v.removeAttribute('src');v.load();}}
+ stopFrameWatch(){
+  if(this.frameWatch!=null)this.video.cancelVideoFrameCallback(this.frameWatch);
+  this.frameWatch=undefined;this.presentedFrame=undefined;
+ }
+ disposeMedia(){this.stopFrameWatch();for(const v of this.videos){v.pause();v.removeAttribute('src');v.load();}}
  dispose(){this.disposed=true;this.playing=false;this.disposeMedia();for(const m of this.meshes){m.geometry.dispose();m.material.dispose();}for(const l of this.layers||[]){l.texture.dispose();l.trialTexture?.dispose();}this.baseTexture?.dispose();this.packedTexture?.dispose();for(const f of this.fonts)document.fonts.delete(f);this.renderer?.dispose();}
 }
