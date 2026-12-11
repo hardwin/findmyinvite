@@ -2,8 +2,10 @@
 
 ## 1. Prerequisites
 
-Use a persistent Linux/WSL host with Python 3.11+, Hermes, and Ollama. Install
-Hermes using its official setup; do not assume a cloned FMI repo installs it.
+Use a persistent Linux/WSL host with Python 3.11+, Hermes, LangGraph, and Ollama.
+The installer runs `pip install -r customer-support/requirements.txt` on the
+profile Python. Chat is LangGraph; Hermes only hosts WhatsApp. Install Hermes
+using its official setup; do not assume a cloned FMI repo installs it.
 Run `hermes --help`, `hermes gateway --help`, and `hermes plugins --help` on the
 installed version before using changed commands. The tested host is recorded
 in VERIFICATION.md. Create or select the Hermes profile **dedicated to FMI**.

@@ -8,6 +8,7 @@ from pathlib import Path
 import shutil
 import sqlite3
 import subprocess
+import sys
 
 import yaml
 
@@ -68,7 +69,6 @@ def install(home, secrets=None, env_file=None):
     credential_text = None
     if secrets or env_file:
         credentials = json.loads(secrets.read_text()) if secrets else read_env_credentials(env_file)
-        import sys
         sys.path.insert(0, str(ROOT / "hermes/plugin"))
         from fmi_support.storage import SupabaseStore
         SupabaseStore(credentials["SUPABASE_URL"], credentials["SUPABASE_SERVICE_ROLE_KEY"])
@@ -90,7 +90,7 @@ def install(home, secrets=None, env_file=None):
         target = home / relative
         if target.exists():
             shutil.rmtree(target)
-        shutil.copytree(source, target, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        shutil.copytree(source, target, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".deps"))
     overlay = yaml.safe_load((ROOT / "config/hermes-overlay.yaml").read_text())
     merge(config, overlay)
     # Explicit per-platform values take precedence over global display defaults.
@@ -166,9 +166,25 @@ def install(home, secrets=None, env_file=None):
                 connection.close()
         private_write(marker,json.dumps({"legacy_max_message_id":maximum}))
     hashes = {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
-              for p in (ROOT / "hermes").rglob("*") if p.is_file() and "__pycache__" not in p.parts}
+              for p in (ROOT / "hermes").rglob("*")
+              if p.is_file() and "__pycache__" not in p.parts and ".deps" not in p.parts}
     commit = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     private_write(home / "fmi-support-install.json", json.dumps({"source": str(ROOT), "commit": commit, "files": hashes}, indent=2))
+    req = ROOT / "requirements.txt"
+    deps = home / "plugins/fmi-support/.deps"
+    hermes_py = next(iter(sorted((home / "tools").glob("python-*/bin/python3"))), Path(sys.executable))
+    probe = [str(hermes_py), "-c", "import sys; sys.path.insert(0, sys.argv[1]); import langgraph", str(deps)]
+    if subprocess.run(probe, capture_output=True).returncode != 0:
+        if deps.exists():
+            shutil.rmtree(deps)
+        deps.mkdir(parents=True, exist_ok=True, mode=0o700)
+        uv = next((home / "tools").glob("uv-*/uv"), None)
+        if uv and uv.exists():
+            subprocess.run([str(uv), "pip", "install", "--python", str(hermes_py),
+                            "--target", str(deps), "-r", str(req)], check=False)
+        else:
+            subprocess.run([sys.executable, "-m", "pip", "install", "--target", str(deps), "-r", str(req)],
+                           check=False)
     print("Installed FMI support. Backup:", backup)
     print("Restart the Hermes gateway to load the gateway event hook and settings.")
 

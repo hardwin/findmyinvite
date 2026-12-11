@@ -23,5 +23,7 @@
   versions can add new system messages; review locale/filter coverage on upgrade.
 - Tests: `python -m unittest discover -s customer-support/tests -v`.
   For repository integration run `npm run test:server` and `npm run build` too.
-- Do not claim RAG, a human handoff, a dashboard, or scheduled follow-up exists
-  until it is implemented and verified. Keep the roadmap honest.
+- Chat is LangGraph (`hermes/plugin/fmi_support/graph.py`). Hermes is the
+  WhatsApp host only. Do not send customer turns through the Hermes thinking
+  agent. Do not claim RAG, a human handoff, a dashboard, or scheduled
+  follow-up exists until it is implemented and verified. Keep the roadmap honest.

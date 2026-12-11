@@ -5,8 +5,9 @@ alwaysApply: false
 ---
 
 Read customer-support/AGENTS.md and customer-support/README.md before editing.
-This is the user-authorized local Qwen/Hermes support module, separate from the
-Grok Assembly/ Akay desk. Preserve that desk and existing invitation tables.
+This is the user-authorized WhatsApp support module (Hermes host + LangGraph
+chat), separate from the Grok Assembly/Akay desk. Preserve that desk and
+existing invitation tables.
 
 Keep runtime code, persona, configuration, installation, tests, and operations
 instructions in the repository. Local ~/.hermes changes alone are not a delivery.

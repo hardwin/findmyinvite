@@ -1,5 +1,9 @@
 # Verification — 2026-10-18
 
+2026-10-19: v1.10.0 chat path is LangGraph (`fmi_support/graph.py`). Hermes
+hosts WhatsApp only. Re-run `python -m unittest discover -s customer-support/tests -v`
+after install.
+
 ## Environment
 
 - FMI repository: `hardwin/findmyinvite`; support changes are in this checkout.

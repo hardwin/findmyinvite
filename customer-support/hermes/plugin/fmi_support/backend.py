@@ -12,7 +12,7 @@ OLLAMA_MODEL='qwen3.5:4b-hermes'
 OLLAMA_URL='http://127.0.0.1:11434/v1'
 OPENAI_URL='https://api.openai.com/v1'
 OPENAI_MODEL='gpt-4.1-mini'
-ENV_KEYS=('OPENAI_API_KEY','OPENAI_MODEL','OPENAI_BASE_URL')
+ENV_KEYS=('OPENAI_API_KEY','OPENAI_MODEL','OPENAI_BASE_URL','GROKBOT_DESK_TOKEN','GROKBOT_MCP_URL')
 ALIASES={'ollama':'ollama','local':'ollama','openai':'openai','gpt':'openai'}
 
 

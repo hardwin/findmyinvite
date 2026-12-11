@@ -50,7 +50,7 @@ def classify_gender(home,name):
 
 
 def talk(home,text,history=None):
-    """Listener, sales, and reviewer agents. One customer reply."""
+    """LangGraph desk writes the customer reply. Hermes only hosts the turn."""
     from .desk import converse
     reply=converse(home,text,history)
     if not reply:

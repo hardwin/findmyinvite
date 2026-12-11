@@ -1,0 +1,24 @@
+{
+  "live": ["qr"],
+  "later": ["samples", "menu"],
+  "payment": {
+    "name": "qr",
+    "file": "images/upi-qr.png",
+    "store": "~/.hermes/fmi-media/images/upi-qr.png",
+    "send": "SEND qr"
+  },
+  "reserved": [
+    {
+      "name": "samples",
+      "kind": "video",
+      "store": "~/.hermes/fmi-media/videos/samples.mp4",
+      "send": "SEND samples"
+    },
+    {
+      "name": "menu",
+      "kind": "image",
+      "store": "~/.hermes/fmi-media/images/package-menu.png",
+      "send": "SEND menu"
+    }
+  ]
+}

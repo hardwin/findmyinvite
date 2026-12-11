@@ -2,11 +2,14 @@
 
 ```mermaid
 flowchart LR
-    W[WhatsApp customer] --> H[Hermes admission and session routing]
+    W[WhatsApp customer] --> H[Hermes admission and delivery]
     H --> T[Full user text saved locally and to Supabase]
     T --> L[Load this customer's recent history]
-    L --> Q[Local Qwen reply]
-    Q --> P[FMI policy and safe reply filter]
+    L --> G[LangGraph desk]
+    G --> N1[listener]
+    N1 --> N2[sales]
+    N2 --> N3[reviewer]
+    N3 --> P[FMI policy and safe reply filter]
     P --> W
     P --> M[Save final reply as generated]
     M --> DB[support_messages]
@@ -20,13 +23,15 @@ flowchart LR
 
 ## Sales workflow routing
 
-Version 1.9.0 consumes admitted direct WhatsApp text through a bounded
-three-agent desk: listener JSON, sales reply, reviewer JSON, one optional
-rewrite. The gender tool is still a separate completion. They do not enter
-the Hermes 150-iteration thinking agent. `/switch` picks local Ollama or the
-OpenAI API; the key stays in env. The older Qwen JSON workflow stays available
-only when a test/decider is passed. The phrase matcher in `sales.py:advance`
-is a legacy test reference and does not classify gender.
+Version 1.10.0 consumes admitted direct WhatsApp text through a **LangGraph**
+desk: listener JSON, sales reply, reviewer JSON, one optional rewrite. Hermes
+only hosts WhatsApp admission, `/new`, `/switch`, journal, and delivery. The
+chat itself is `fmi_support/graph.py` (`langgraph.StateGraph`). The gender tool
+is still a separate graph node on name-only turns. They do not enter the Hermes
+150-iteration thinking agent. `/switch` picks local Ollama or the OpenAI API;
+the key stays in env. The older Qwen JSON workflow stays available only when a
+test/decider is passed. The phrase matcher in `sales.py:advance` is a legacy
+test reference and does not classify gender.
 
 Hermes already has a learning journey (`agent.learning_graph`) over skills
 and MEMORY.md. That customer-memory switch stays off. FMI appends an

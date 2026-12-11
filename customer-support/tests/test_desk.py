@@ -6,6 +6,7 @@ import tempfile
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'hermes/plugin'))
 from fmi_support.desk import converse,workflow_text
+from fmi_support.graph import APP,build_graph
 from fmi_support.skill import talk
 
 
@@ -38,6 +39,16 @@ def fake_open(payloads):
 
 
 class DeskTests(unittest.TestCase):
+    def test_chat_runs_on_langgraph_not_hermes_think(self):
+        graph=APP.get_graph()
+        self.assertEqual(set(build_graph().get_graph().nodes) & {'gender','listen','sales','review','rewrite','finish'},
+                         {'gender','listen','sales','review','rewrite','finish'})
+        self.assertTrue(hasattr(APP,'invoke'))
+        names=set(graph.nodes)
+        self.assertIn('listen',names)
+        self.assertIn('sales',names)
+        self.assertIn('review',names)
+        self.assertIn('rewrite',names)
     def test_workflow_is_the_plan_not_a_matcher(self):
         text=workflow_text()
         self.assertIn('This document is the job',text)

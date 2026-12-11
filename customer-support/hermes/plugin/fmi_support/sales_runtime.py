@@ -1,4 +1,4 @@
-"""WhatsApp admission: /new and /switch here; the sales desk owns customer turns."""
+"""WhatsApp admission: /new and /switch here; LangGraph owns customer turns."""
 import asyncio
 import logging
 from .identity import intake_payload
@@ -9,13 +9,15 @@ from .conversation import merge_history
 from .backend import apply_switch
 from .gates import FIRST_CONTACT,gate_sender,match_gate,reset_contact,swallowed_slash
 from .qwen_workflow import reason_and_reply
+from .grokbot_desk import desk_enabled,enqueue_turn
 from .skill import talk
+from .media import customer_line
 from .voice import deliver_whatsapp_bubbles,split_bubbles
 
 log=logging.getLogger('fmi.support')
 
 
-def respond(home,source,session_key,message_id,text,store=None,decider=None,cancelled=lambda:False):
+def respond(home,source,session_key,message_id,text,store=None,decider=None,cancelled=lambda:False,chat_id=''):
     contact=intake_payload({'platform':'whatsapp','chat_type':source.get('chat_type'),
                            'user_id':source.get('user_id'),'session_id':session_key})
     if contact is None or not message_id:
@@ -25,6 +27,7 @@ def respond(home,source,session_key,message_id,text,store=None,decider=None,canc
     journal.bind(contact)
     journal.enqueue(contact)
     journal.import_legacy(contact)
+    text,attachments=customer_line(home,message_id,text)
     key=journal.save(contact,event,'user',text)
     store=store or SupabaseStore.from_home(home)
     store.timeout=5
@@ -53,6 +56,9 @@ def respond(home,source,session_key,message_id,text,store=None,decider=None,canc
             except StorageUnavailable:log.warning('FMI sales reply history queued for synchronization')
             return reply
         raise StorageUnavailable('sales_revision_conflict')
+    if desk_enabled(home):
+        enqueue_turn(home,contact,chat_id or source.get('chat_id'),text,history,attachments)
+        return None
     reply=talk(home,text,history)
     if cancelled():return None
     key=journal.save(contact,event,'assistant',reply)
@@ -95,13 +101,17 @@ async def handle_sales(platform='',source=None,session_key='',message_id='',text
     if controls.paused(chat):
         return {'action':'handled'}
     try:
-        reply=await asyncio.wait_for(asyncio.to_thread(respond,home,source,session_key,message_id,text),timeout=90)
+        reply=await asyncio.wait_for(
+            asyncio.to_thread(respond,home,source,session_key,message_id,text,None,None,lambda:False,chat),
+            timeout=90)
     except Exception as error:
-        log.error('FMI skill reply unavailable (%s)',type(error).__name__)
+        log.error('FMI skill reply unavailable (%s: %s)',type(error).__name__,error)
         reply=FALLBACK
+    if reply is None and desk_enabled(home):
+        return {'action':'handled'}
     if reply:
         parts=split_bubbles(reply)
-        if deliver_whatsapp_bubbles(chat,parts):
+        if deliver_whatsapp_bubbles(chat,parts,home=home):
             return {'action':'handled'}
         return {'action':'handled','reply':reply}
     return {'action':'handled'}

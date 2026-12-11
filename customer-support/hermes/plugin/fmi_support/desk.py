@@ -1,14 +1,12 @@
-"""Bounded three-agent WhatsApp desk: listener, sales, reviewer. Not a script."""
+"""LangGraph desk nodes: listener, sales, reviewer. Hermes does not write the chat."""
 import json
 from pathlib import Path
 
 from .backend import complete,parse_json
-from .layers import data_layer,remember,tool_instruction
-from .policy import FALLBACK
+from .layers import data_layer,tool_instruction
 from .storage import StorageUnavailable
-from .voice import (PAYMENT_URL,display_name,false_payment,invented_facts,invented_price,
-                    last_assistant,name_only,name_next,rewrite_customer_language,
-                    strip_markup,strip_prices,usable_history)
+from .voice import (false_payment,invented_facts,invented_price,last_assistant,
+                    rewrite_customer_language,strip_markup,strip_prices,usable_history)
 
 LISTENER=('You are the listener agent on the FMI WhatsApp sales desk. '
           'Read the latest customer line and the last assistant bubble. '
@@ -105,27 +103,6 @@ def sanitize(reply,text,history):
 
 
 def converse(home,text,history=None):
-    """Listener -> sales -> reviewer. One optional rewrite. No canned replacement."""
-    history=history or []
-    gender=None
-    if name_only(text):
-        from .skill import classify_gender
-        gender=classify_gender(home,display_name(text))
-    brief=listen(home,text,history)
-    if name_only(text) and brief.get('intent')=='other':
-        brief['intent']='name'
-    draft=sales(home,text,history,brief,gender)
-    checked=review(home,draft,text,history)
-    if checked.get('ok') is False:
-        draft=sales(home,text,history,brief,gender,str(checked.get('notes') or 'fix the draft'))
-    reply=sanitize(draft,text,history)
-    if name_only(text) and (not reply or 'full custom' in reply.casefold() or PAYMENT_URL in reply):
-        reply=name_next(text,gender)
-    if not reply:
-        reply=FALLBACK
-    remember(home,{'tool':'gender' if name_only(text) else 'desk','result':gender if name_only(text) else brief.get('intent'),
-                   'quality':'rewritten' if checked.get('ok') is False else 'passed','executed':False,
-                   'intent':brief.get('intent')})
-    if not reply:
-        raise StorageUnavailable('empty_model_reply')
-    return reply
+    """LangGraph: listener -> sales -> reviewer. One optional rewrite."""
+    from .graph import run_desk
+    return run_desk(home,text,history)

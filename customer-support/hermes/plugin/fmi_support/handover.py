@@ -121,6 +121,14 @@ async def _dispatch(event, gateway, **kwargs):
     text = event.text or ''
     if owner and text.startswith('[owner reply] '):
         text = text[len('[owner reply] '):]
+    inbound = None
+    try:
+        from .media import compose_line, stash_inbound
+        inbound = stash_inbound(home, event.message_id, event)
+        if inbound and (inbound.get('attachments') or inbound.get('links') or inbound.get('emojis')):
+            text = compose_line(inbound) or text
+    except Exception:
+        log.error('FMI inbound media was not captured')
     command = text.strip().casefold()
     from .gates import FIRST_CONTACT,customer_reset_source,gate_sender,match_gate,reset_contact,send_whatsapp,swallowed_slash
     from .voice import split_bubbles

@@ -19,6 +19,7 @@ __pycache__/
 .venv*/
 customer-support/config/supabase-secrets.json
 customer-support/.runtime/
+customer-support/hermes/plugin/.deps/
 supabase/.temp/
 
 work/assembly-inbox/*

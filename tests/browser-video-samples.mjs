@@ -6,6 +6,7 @@ import {templateDetailsPath} from '../shared/template-sharing.mjs';
 const browser=await chromium.launch({executablePath:process.env.BROWSER_PATH||undefined});
 try{
  const page=await browser.newPage({baseURL:process.env.BASE_URL||'http://localhost:5173',viewport:{width:390,height:844}});
+ await page.addLocatorHandler(page.getByRole("button",{name:"Close invitation preferences"}),button=>button.click());
  for(const id of Object.keys(VIDEO_SAMPLES)){
   await page.goto('/templates?kind=video',{waitUntil:'domcontentloaded'});
   const href=templateDetailsPath(id,'video');

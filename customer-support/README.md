@@ -1,7 +1,9 @@
 # FMI customer support
 
-Repository-owned integration for WhatsApp customer support through **Hermes +
-local Ollama `qwen3.5:4b-hermes`**, using the **existing FMI Supabase project**
+Repository-owned integration for WhatsApp customer support. **Hermes hosts**
+the number; **LangGraph** writes the chat. Completions use OpenAI by default
+or local Ollama `qwen3.5:4b-hermes` via `/switch`. Persistence uses the
+**existing FMI Supabase project**
 `qqvcptjkfcjkwbkookcm` (`findmyinvite`, Mumbai). This is independent of the
 Grok-powered Assembly desk and the website's Vite/Vercel process.
 
@@ -20,8 +22,9 @@ Akay sales and service stages: [WORKFLOWS.md](docs/WORKFLOWS.md).
 - A durable local SQLite outbox retries failed writes every 30 seconds, with
   per-item backoff capped at five minutes. Data survives a gateway restart.
 - Short FMI replies in simple English. Technical progress is hidden; handled
-  errors/busy notices stay in the chat (`still here — say that again?`). The
-  Hermes agent plus the `fmi-whatsapp-sales` skill writes customer replies.
+  errors/busy notices stay in the chat (`still here — say that again?`).
+  LangGraph (listener → sales → reviewer) writes customer replies. Hermes
+  does not run the 150-iteration thinking agent for these turns.
 - Contact capture is code, not an AI tool: it does not rely on the model deciding
   to save a customer. Customers cannot use it to read other customers' records.
 - Customer text and final FMI replies are saved in `support_messages`, with
@@ -38,10 +41,11 @@ If WhatsApp later resolves that LID to a phone, reconciliation is future work;
 do not merge people by display name.
 
 This version does **not** implement attachment storage, a customer dashboard,
-human notification, scheduled follow-up, account linking, business RAG, or a
-complete support orchestration system. The holding reply is not proof that a
-human was notified. Customer/assistant text is private history; model reasoning,
-tool logs, and attachment bytes are excluded. Hermes also maintains local history.
+human notification, scheduled follow-up, account linking, or business RAG.
+Chat orchestration is LangGraph; Hermes is the WhatsApp host only. The holding
+reply is not proof that a human was notified. Customer/assistant text is
+private history; model reasoning, tool logs, and attachment bytes are excluded.
+Hermes also maintains local history.
 
 Owner-only per-chat pause/resume is available: [Hmm / okies](docs/HANDOVER.md).
 
@@ -78,8 +82,8 @@ python -m unittest discover -s customer-support/tests -v
 
 On Windows use `.venv-support\Scripts\Activate.ps1`; use WSL/Linux for the
 always-on Hermes service. Website development additionally needs Node 22 and
-`npm ci`. The support runtime uses Python standard-library HTTP and SQLite;
-PyYAML is only needed by the installer/tests (Hermes already depends on it).
+`npm ci`. The support runtime uses LangGraph for chat plus Python standard-library
+HTTP and SQLite. PyYAML is only needed by the installer/tests.
 
 Then follow [SETUP.md](docs/SETUP.md). A Git clone supplies code and documentation,
 **not** WhatsApp pairing, model weights, Supabase secrets, or a running service.
@@ -92,11 +96,10 @@ Development instructions: [AGENTS.md](AGENTS.md). Design:
 
 ## Model-led conversations
 
-Version 1.6.3 uses local Qwen with reasoning enabled to read the workflow and
-customer history, choose the next action and write each reply. Trusted code checks
-prices, links, state transitions and human takeover. Customer chat says video,
-uses `customer_name`, and sends the Instagram reel as its own bubble. Catalog
-prices come from `video_templates` and do not wait for team confirmation. A new
-customer's first conversion is the payment link. Responses have an eight-second
-minimum pace, including model processing time. See [workflows](docs/WORKFLOWS.md)
-and `hermes/plugin/fmi_support/model_workflow.md` for the active instructions.
+Version 1.10.0 runs customer chat through LangGraph. Hermes only admits the
+turn and delivers bubbles. The graph reads WORKFLOW.md plus history, then
+listener → sales → reviewer write the reply. Trusted code still checks prices,
+links, and invented facts. `/switch` picks OpenAI or local Ollama. Customer
+chat says video, uses `customer_name`, and sends the Instagram reel as its own
+bubble. Catalog prices come from `video_templates`. See [workflows](docs/WORKFLOWS.md)
+and `hermes/plugin/fmi_support/graph.py`.

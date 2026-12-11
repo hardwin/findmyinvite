@@ -1,10 +1,5 @@
 """Customer-facing wording and WhatsApp bubble delivery."""
-import json
 import re
-import time
-from urllib.request import Request,build_opener
-
-from .storage import NoRedirect
 
 INSTAGRAM_PAGE='https://www.instagram.com/findmyinvite.ai'
 URL=re.compile(r'https?://\S+')
@@ -431,18 +426,6 @@ def split_bubbles(text,max_parts=3):
     return [part for part in out if part][:max_parts]
 
 
-def deliver_whatsapp_bubbles(chat,parts,endpoint='http://127.0.0.1:3000/send',pause=0.45):
-    if not chat or not parts:return False
-    sent=0
-    opener=build_opener(NoRedirect)
-    for index,part in enumerate(parts[:3]):
-        request=Request(endpoint,data=json.dumps({'chatId':chat,'message':part}).encode(),
-                        headers={'Content-Type':'application/json'})
-        try:
-            with opener.open(request,timeout=8) as response:
-                if getattr(response,'status',200)>=400:return sent>0
-        except (OSError,ValueError):
-            return sent>0
-        sent+=1
-        if index+1<len(parts[:3]):time.sleep(pause)
-    return sent>0
+def deliver_whatsapp_bubbles(chat,parts,endpoint='http://127.0.0.1:3000/send',pause=0.45,home=None):
+    from .media import deliver_parts
+    return deliver_parts(chat,parts,endpoint,pause,home)

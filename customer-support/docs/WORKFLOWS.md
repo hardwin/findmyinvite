@@ -1,6 +1,7 @@
 # Akay: invitation sales and service workflows
 
-The live WhatsApp desk injects `hermes/skills/fmi-whatsapp-sales/references/WORKFLOW.md`
+The live WhatsApp desk is a LangGraph (`fmi_support/graph.py`). Hermes only
+hosts the number. The graph injects `hermes/skills/fmi-whatsapp-sales/references/WORKFLOW.md`
 into the listener, sales, and reviewer on every turn. That file is the plan.
 Conversation history is only memory. Do not replace that document with
 tighter reply matchers.
