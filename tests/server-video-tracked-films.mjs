@@ -30,6 +30,7 @@ for(const {definition,format,current,revisions,staged} of TRACKED_FILMS){
     assert.notEqual(answers[path],definition.example[path],path+' should exercise a different answer');
     assert.notEqual(values[path],example[path],path+' must update in the export');
    }
+   if(type==='time'){if(!required)assert.equal(renderValues({...answers,[path]:''})[path],'',path+' must stay off the card when empty');continue;}
    if(type!=='text')continue;
    const alternate=answers[path]==='One'?'Two':'One';
    const edited=renderValues({...answers,[path]:alternate});
@@ -118,12 +119,16 @@ test('the orange grove locks Perfect with no silence option',async()=>{
 test('the orange grove takes all personal details from the form and formats each board independently',()=>{
  const {id,defaults,example}=orangeTreeDefinition;
  const options={templateId:id,complete:true};
- for(const field of ['bride','groom','church','address','receptionVenue','receptionAddress','receptionTime','weddingDate','receptionDate'])assert.equal(orangeTreeText(defaults)[field],'');
- const edit=normalizeVideoContent({...example,bride:'Emilia',groom:'Stephen',weddingDate:'2028-02-29',receptionDate:'2028-03-01',receptionTime:'00:05',address:''},options);
+ for(const field of ['bride','groom','church','address','receptionVenue','receptionAddress','receptionTime','weddingDate','weddingTime','receptionDate'])assert.equal(orangeTreeText(defaults)[field],'');
+ const time=orangeTreeDefinition.form.steps.find(s=>s.id==='date').questions.find(q=>q.path==='weddingTime');
+ assert.equal(time.required,false);assert.equal(time.type,'time');assert.match(time.label,/optional/i);
+ const edit=normalizeVideoContent({...example,bride:'Emilia',groom:'Stephen',weddingDate:'2028-02-29',weddingTime:'',receptionDate:'2028-03-01',receptionTime:'00:05',address:''},options);
  const result=orangeTreeText(edit);
  assert.equal(result.bride,'Emilia');assert.equal(result.groom,'Stephen');
- assert.equal(result.address,'');assert.equal(result.weddingDate,'29.02.2028');
+ assert.equal(result.address,'');assert.equal(result.weddingDate,'29.02.2028');assert.equal(result.weddingTime,'');
+ assert.equal(orangeTreeText(normalizeVideoContent({...example,weddingTime:'18:30'},options)).weddingTime,'6:30 PM');
  assert.equal(result.receptionDate,'1 March 2028');assert.equal(result.receptionTime,'12:05 AM');
+ assert.throws(()=>normalizeVideoContent({...edit,weddingTime:'25:00'},options),/valid time/);
  assert.throws(()=>normalizeVideoContent({...edit,weddingDate:'2027-02-29'},options),/valid date/);
  assert.throws(()=>normalizeVideoContent({...edit,groom:''},options),/groom/);
 });

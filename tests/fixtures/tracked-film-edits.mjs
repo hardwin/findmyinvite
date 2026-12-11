@@ -3,7 +3,7 @@ export const trackedFilmEdits={
  'under-the-orange-tree-v1':{
   opening1:'We’re',opening2:'officially',announcement:'Engaged',
   brideLabel:'Fiancée',bride:'Isabella',groomLabel:'Fiancé',groom:'Gabriel',
-  dateHeading:'Mark the',dateTitle:'Day',weddingDate:'2027-02-14',
+  dateHeading:'Mark the',dateTitle:'Day',weddingDate:'2027-02-14',weddingTime:'18:30',
   venueIntro:'Our',venueHeading:'Ceremony',church:'St. Francis Chapel',address:'Fort Kochi, Kerala',
   receptionIntro:'Family',receptionHeading:'Dinner',receptionDate:'2027-02-15',receptionTime:'19:30',
   receptionVenue:'Rosewood Gardens',receptionAddress:'Kochi',
