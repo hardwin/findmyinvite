@@ -31,12 +31,14 @@ export function videoStepId(payload={},requested=null,stepIds=VIDEO_STEP_IDS){
 // Keep the legacy ordinal for already-open clients; new clients use formStepId.
 export const legacyVideoStep=id=>oldSteps.indexOf(({invitation:'title',groom:'names',bride:'names',ceremony:'events',venue:'events',reception:'events',hosts:'closing'})[id]||id);
 export function personalPhotosSelected(payload={}){
+ if(!payload||typeof payload!=='object')return false;
  if(typeof payload.personalPhotosEnabled==='boolean')return payload.personalPhotosEnabled;
  return Object.keys(payload.content?.photos||{}).length>0||Object.keys(payload.references||{}).length>0||Object.keys(payload.pending||{}).some(k=>k!=='__music');
 }
 const PHOTO_PLANS=['original','diy','oneclick'];
 /** Original film is the default. Photo upgrades stay optional and never block Pay. */
 export function resolvedPhotoPlan(payload={},purchase=null){
+ if(!payload||typeof payload!=='object')payload={};
  const saved=payload?.photoPlan;
  if(PHOTO_PLANS.includes(saved))return saved;
  if(purchase?.unlocked&&!purchase.photoPlan)return 'diy';

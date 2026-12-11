@@ -43,6 +43,9 @@ test('every editable temple field belongs to its actual scene, with explicit lin
  assert.deepEqual(fields.slice().sort(),Object.keys(TEMPLE_DEFAULTS).filter(k=>!['photos','music'].includes(k)).sort());
 });
 test('unpaid drafts keep the original film unless a photo plan or personal photos already exist',()=>{
+ assert.equal(resolvedPhotoPlan(null),'original');
+ assert.equal(resolvedPhotoPlan(undefined),'original');
+ assert.equal(personalPhotosSelected(null),false);
  assert.equal(resolvedPhotoPlan({}),'original');
  assert.equal(resolvedPhotoPlan({photoPlan:null,personalPhotosEnabled:false}),'original');
  assert.equal(resolvedPhotoPlan({photoPlan:'oneclick'}),'oneclick');
