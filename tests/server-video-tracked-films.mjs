@@ -144,13 +144,44 @@ test('the orange grove copies its plate and compositor into the Wedding Bells wo
  assert.ok(assets.some(a=>a.path.endsWith('/plate-v1.mp4')));
  assert.ok(assets.some(a=>a.path.endsWith('/surfaces-v1.json')));
  assert.ok(assets.some(a=>a.sandbox==='dist/video-render.html'));
+ assert.ok(TRACKED_FILM_OVERLAY_CODE.some(f=>f.sandbox==='shared/video-personalization.mjs'));
+ assert.ok(TRACKED_FILM_OVERLAY_CODE.some(f=>f.sandbox==='shared/music-seeds.json'));
  assert.ok(TRACKED_FILM_OVERLAY_CODE.some(f=>f.sandbox==='shared/tracked-films.mjs'));
+ assert.ok(TRACKED_FILM_OVERLAY_CODE.some(f=>f.sandbox==='scripts/render-tracked-video.mjs'));
  assert.ok(TRACKED_FILM_OVERLAY_BROWSER.some(f=>f.path.endsWith('/render.js')));
  assert.equal(trackedFilmAssetOrigin({}),'https://findmyinvite.com');
+ assert.equal(trackedFilmAssetOrigin({VERCEL_ENV:'production',VERCEL_URL:'preview-123.vercel.app',VERCEL_PROJECT_PRODUCTION_URL:'findmyinvite.com'}),'https://findmyinvite.com');
+ assert.equal(trackedFilmAssetOrigin({VERCEL_ENV:'preview',VERCEL_URL:'preview-123.vercel.app',VERCEL_PROJECT_PRODUCTION_URL:'findmyinvite.com'}),'https://preview-123.vercel.app');
+ const written=[];
+ const localFetch=async url=>{
+  const path=new URL(url).pathname;
+  const buf=path.startsWith('/assets/video-workers/')?Buffer.from('browser-bundle:'+path):await read(path);
+  return {ok:true,status:200,arrayBuffer:async()=>buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength)};
+ };
+ const commands=[];
+ let directLargeRejected=false;
+ const box={
+  writeFiles:async files=>{
+   for(const f of files){
+    assert.ok(f.path.startsWith('/vercel/sandbox/'),'overlay path must be absolute: '+f.path);
+    if(f.path.endsWith('/plate-v1.mp4')&&!directLargeRejected){directLargeRejected=true;throw Error('HTTP 413');}
+    written.push(f.path);
+   }
+  },
+  runCommand:async args=>{commands.push(args);return {exitCode:0};}
+ };
+ const paths=await stageTrackedFilmWorker(box,{master},{fetchImpl:localFetch});
+ assert.ok(paths.includes('/vercel/sandbox/shared/video-personalization.mjs'));
+ assert.ok(paths.includes('/vercel/sandbox/shared/music-seeds.json'));
+ assert.ok(paths.includes('/vercel/sandbox/dist/video-render.html'));
+ assert.ok(paths.includes('/vercel/sandbox/dist/tracked-film-render.js'));
+ assert.ok(paths.includes('/vercel/sandbox/public/assets/video-masters/under-the-orange-tree-v1/plate-v1.mp4'));
+ assert.equal(directLargeRejected,true);
+ assert.equal(commands.length,1);
+ assert.ok(written.some(p=>p.endsWith('/plate-v1.mp4.part.000')));
  const urls=[];
- await assert.rejects(stageTrackedFilmWorker({writeFiles:async()=>{}},{master},{fetchImpl:async url=>{urls.push(url);return {ok:false};}}),/could not be copied/);
+ await assert.rejects(stageTrackedFilmWorker({writeFiles:async()=>{}},{master},{fetchImpl:async url=>{urls.push(url);return {ok:false,status:404};}}),/could not be copied/);
  assert.ok(urls.some(url=>url.endsWith('/plate-v1.mp4')));
- assert.ok(urls.some(url=>url.endsWith('/render.js')));
  const bells=[];
  assert.deepEqual(await stageTrackedFilmWorker({writeFiles:async files=>bells.push(...files)},{master:await loadVideoMaster('wedding-bells-v1')}),[]);
  assert.equal(bells.length,0);

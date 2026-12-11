@@ -8,5 +8,5 @@ test('slow cloud startup does not hold the render response open',async()=>{
 test('startup failure settles the persisted job rather than leaving it queued',async()=>{
  let background,patch;
  queueVideoRender({id:'job'},'secret',{launch:async()=>{throw Error('startup');},finish:async(...args)=>patch=args,waitUntil:p=>background=p});await background;
- assert.deepEqual(patch,['job','secret',{status:'failed'}]);
+ assert.deepEqual(patch,['job','secret',{status:'failed',diagnostic:'startup'}]);
 });
