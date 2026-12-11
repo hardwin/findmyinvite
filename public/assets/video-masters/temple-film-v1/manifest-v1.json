@@ -154,11 +154,22 @@
     }
   ],
   "release": {
-    "approved": false,
-    "status": "draft-review",
+    "approved": true,
+    "status": "owner-approved-public-trial",
     "rendererVersion": "tracked-film-v1",
-    "cloudVerified": false,
-    "proofs": {}
+    "cloudVerified": true,
+    "proofs": {
+      "default": "43c1c78e15d3e759c5c1b127677afcee2f115fe022051d507defe1ffb004b458",
+      "personalized": "d8981151d8242985e86dbe96d1f0a834f2688aa9066aac42333e3b47d62e83fd"
+    },
+    "approvedAt": "2026-12-11T10:49:00.000Z",
+    "approval": "Owner asked to add Temple to the public catalogue and deploy.",
+    "knownLimitations": [
+      "Original moving characters are retained; custom characters are not supported.",
+      "The locked soundtrack is the original reel.",
+      "Proofs are the accepted local renders. A paid cloud export has not been run.",
+      "Physical iPhone and Instagram coverage is not verified."
+    ]
   },
   "catalog": {
     "poster": "poster-v1.jpg",

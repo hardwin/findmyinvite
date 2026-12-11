@@ -110,8 +110,8 @@ test('homepage categories preserve format and occasion, including empty collecti
  assert.deepEqual(videoIds('Birthday'),['film-ilavarasi-v1','film-rajakumaran-v1','film-rajakumari-v1']);
  assert.deepEqual(videoIds('Housewarming'),['film-velicham-v1']);
  assert.deepEqual(videoIds('Engagement'),['film-walk-v1']);
- // 34 legacy designs + We're Next (save the date) + Anbil Avan (wedding and reception).
- assert.equal(videoIds('Wedding').length,36);
+ // 34 legacy designs + We're Next (save the date) + Anbil Avan (wedding and reception) + Lotus Courtyard.
+ assert.equal(videoIds('Wedding').length,37);
  assert.deepEqual(videoIds('Baby Shower'),[]);
  assert.deepEqual(videoIds('Ear Piercing'),[]);
  assert.equal(matchesVideoSearch({id:'unreviewed-video',name:'New design'},'Wedding'),false);

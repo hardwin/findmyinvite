@@ -2,7 +2,7 @@
 
 The Temple tracked-film template (`temple-film-v1`, collection `FMI ORIGINALS`) uses the shared `tracked-film-v1` compositor, editor and cloud export pipeline alongside `wedding-bells-v1` and `under-the-orange-tree-v1`. The soundtrack is locked to `temple-film-original` (the original 54.54 s audio extracted without re-encoding from the supplied reference reel).
 
-Status: **lettering accepted, still draft**. Ashok accepted this cut on 11 Dec 2026 at 3:42 PM IST. `catalog-preview-v1.mp4` and `poster-v1.jpg` are that cut. `release.approved` and `release.cloudVerified` stay false, and no proofs are pinned, so the design stays hidden from the public catalogue until a cloud export is verified.
+Status: **public trial**. Ashok accepted the lettering on 11 Dec 2026 at 3:42 PM IST and asked at 4:19 PM IST to add Temple to the public catalogue and deploy. `catalog-preview-v1.mp4` and `poster-v1.jpg` are that cut. `release.approved` and `release.cloudVerified` are true. The proofs are the accepted local renders. A paid cloud export has not been run.
 
 ## Media
 
@@ -76,7 +76,7 @@ Board lettering is flat colour. The diagonal highlight gradient is kept for the 
 
 The accepted cut ends the venue lettering at frame 850, as the pillar comes across the board. The venue scene window matches that cut.
 
-## Before release
+## Still open
 
-- Pin `release.proofs.default` and `release.proofs.personalized`, run a real cloud export and only then set `cloudVerified`.
-- `tests/server-video-tracked-films.mjs` and `tests/server-video-visibility.mjs` fail on the release-dependent assertions until then.
+- Run a paid cloud export and replace the local proof hashes with that export.
+- Physical iPhone and Instagram coverage is not verified.

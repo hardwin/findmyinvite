@@ -81,7 +81,7 @@ for(const {definition,format,current,revisions,staged} of TRACKED_FILMS){
    assert.deepEqual(config.master,await loadVideoMaster(id,current));
    assert.throws(()=>assertMaster(config.master,{released:true}),/prepared/);
    if(definition.lockedMusic?.mode==='library')assert.deepEqual(config.defaults.music,definition.lockedMusic);
-  }else if(id===ORANGE_TREE_ID){
+  }else if(id===ORANGE_TREE_ID||id===TEMPLE_FILM_ID){
    assert.equal(isPublicVideo(id),true);
    const config=await videoConfig({VIDEO_PERSONALISE_ENABLED:'1'},id,{tracks:[],assignments:[]});
    assert.equal(config.ready,true);
