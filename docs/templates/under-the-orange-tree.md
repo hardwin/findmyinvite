@@ -1,6 +1,6 @@
 # Under the Orange Tree
 
-The design is public at `/video-personalise?template=under-the-orange-tree-v1`. Storefront cards show the Christmas price and **Use Template**. The soundtrack is **Perfect**; it is locked on every form-step preview, shop preview and customer export. Silence is not offered. The approved silent Genjutsu plate has 1,125 frames at 30 fps and a resolution of 720 × 1280. Its SHA-256 is `f0a697646d61ea1b03b911ef35029959bf6d13028e12e984b43cf9f0438632d1`. The matte controls lettering visibility behind foreground objects. All frames use the unpatched background. Perfect is muxed after video encoding without a second fade or loop.
+The design is public at `/video-personalise?template=under-the-orange-tree-v1`. Storefront cards show the Christmas price and **Use Template**. The soundtrack is **Perfect**; it is locked on every form-step preview, shop preview and customer export. Silence is not offered. The approved silent Genjutsu plate has 1,125 frames at 30 fps and a resolution of 720 × 1280. Its SHA-256 is `f0a697646d61ea1b03b911ef35029959bf6d13028e12e984b43cf9f0438632d1`. The matte controls lettering visibility behind foreground objects. All frames use the unpatched background. Perfect is muxed after video encoding without a second fade or loop. Cloud export still uses `VIDEO_TRACKED_SNAPSHOT_ID`. At launch the personalise API copies this film’s plate, fonts, surfaces and compositor into that Wedding Bells snapshot so Review & download can finish.
 
 ## Editing and playback
 

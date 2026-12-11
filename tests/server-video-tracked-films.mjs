@@ -14,6 +14,7 @@ import {isPublicVideo} from '../shared/video-visibility.mjs';
 import {usesOriginalOrangeTreeAudio,usesOriginalTrackedAudio} from '../shared/music-selection.mjs';
 import {catalogPreviewPlayback} from '../shared/catalog-preview-playback.mjs';
 import {orangeTreeDefinition,orangeTreeText,ORANGE_TREE_ID,ORANGE_TREE_MUSIC,ORANGE_TREE_MUSIC_ID} from '../shared/under-the-orange-tree-video.mjs';
+import {trackedFilmNeedsOverlay,trackedFilmOverlayAssets,TRACKED_FILM_OVERLAY_CODE,TRACKED_FILM_OVERLAY_BROWSER,stageTrackedFilmWorker,trackedFilmAssetOrigin} from '../server/tracked-film-worker-overlay.mjs';
 
 const read=path=>readFile(new URL('../public'+path,import.meta.url));
 for(const {definition,format,current,revisions,staged} of TRACKED_FILMS){
@@ -133,6 +134,26 @@ test('write-on keys are absolute and scale to the actual ink of the replacement 
   assert.ok(inkVisibility(field,19,bounds).edge<bounds[0]);
   assert.ok(Math.abs(inkVisibility(field,40,bounds).edge-(bounds[0]+bounds[1])/2)<.0001);
  }
+});
+
+test('the orange grove copies its plate and compositor into the Wedding Bells worker',async()=>{
+ const master=await loadVideoMaster(ORANGE_TREE_ID);
+ assert.equal(trackedFilmNeedsOverlay(master),true);
+ assert.equal(trackedFilmNeedsOverlay(await loadVideoMaster('wedding-bells-v1')),false);
+ const assets=trackedFilmOverlayAssets(master);
+ assert.ok(assets.some(a=>a.path.endsWith('/plate-v1.mp4')));
+ assert.ok(assets.some(a=>a.path.endsWith('/surfaces-v1.json')));
+ assert.ok(assets.some(a=>a.sandbox==='dist/video-render.html'));
+ assert.ok(TRACKED_FILM_OVERLAY_CODE.some(f=>f.sandbox==='shared/tracked-films.mjs'));
+ assert.ok(TRACKED_FILM_OVERLAY_BROWSER.some(f=>f.path.endsWith('/render.js')));
+ assert.equal(trackedFilmAssetOrigin({}),'https://findmyinvite.com');
+ const urls=[];
+ await assert.rejects(stageTrackedFilmWorker({writeFiles:async()=>{}},{master},{fetchImpl:async url=>{urls.push(url);return {ok:false};}}),/could not be copied/);
+ assert.ok(urls.some(url=>url.endsWith('/plate-v1.mp4')));
+ assert.ok(urls.some(url=>url.endsWith('/render.js')));
+ const bells=[];
+ assert.deepEqual(await stageTrackedFilmWorker({writeFiles:async files=>bells.push(...files)},{master:await loadVideoMaster('wedding-bells-v1')}),[]);
+ assert.equal(bells.length,0);
 });
 
 test('tracked board lettering follows linked poses without stretching on near-still frames',async()=>{

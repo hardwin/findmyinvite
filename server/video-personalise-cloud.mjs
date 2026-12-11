@@ -2,6 +2,7 @@ import {Sandbox} from '@vercel/sandbox';
 import {videoStore} from './video-personalise-store.mjs';
 import {HttpError} from './core.mjs';
 import {videoRenderTimeout} from '../shared/video-render-limits.mjs';
+import {stageTrackedFilmWorker} from './tracked-film-worker-overlay.mjs';
 export function renderWorkerEnvironment(env,{scene=false,tracked=false}={}){return {BLOB_READ_WRITE_TOKEN:env.BLOB_READ_WRITE_TOKEN||'',NODE_ENV:'production',PYTHON_BIN:'/vercel/sandbox/venv/bin/python',U2NET_HOME:'/vercel/sandbox/models',VIDEO_CHROMIUM_PATH:(scene||tracked)?'/vercel/sandbox/scene-browser/chrome-headless-shell-linux64/chrome-headless-shell':'/vercel/sandbox/bin/chromium'};}
 // Deployed requests use their project-scoped OIDC identity. Legacy management
 // tokens configured for unrelated exports must not determine this worker's scope.
@@ -13,7 +14,7 @@ export async function launchVideoRender(job,secret,env=process.env){
  // Snapshot restore can have a different default working directory. Bind the
  // input file and launch argument to the same absolute runtime path.
  const jobPath='/vercel/sandbox/job.json';
- try{await box.writeFiles([{path:jobPath,content:Buffer.from(JSON.stringify({id:job.id,secret}))}]);const row=await store.read('jobs/'+job.id+'.json');await store.save('jobs/'+job.id+'.json',{...row.value,sandboxId:box.sandboxId},{etag:row.etag});await box.runCommand({cmd:'node',args:['scripts/video-personalise-worker.mjs',jobPath],cwd:'/vercel/sandbox',detached:true});}catch(e){await box.stop().catch(()=>{});throw e;}
+ try{await box.writeFiles([{path:jobPath,content:Buffer.from(JSON.stringify({id:job.id,secret}))}]);await stageTrackedFilmWorker(box,job,{env});const row=await store.read('jobs/'+job.id+'.json');await store.save('jobs/'+job.id+'.json',{...row.value,sandboxId:box.sandboxId},{etag:row.etag});await box.runCommand({cmd:'node',args:['scripts/video-personalise-worker.mjs',jobPath],cwd:'/vercel/sandbox',detached:true});}catch(e){await box.stop().catch(()=>{});throw e;}
 }
 export async function prepareVideoPhoto(bytes,env=process.env){if(env.VIDEO_LOCAL_STORE==='1'&&!env.VERCEL){const {prepareLocalVideoPhoto}=await import('./video-personalise-local.mjs');return prepareLocalVideoPhoto(bytes,env);}const box=await create(env);try{await box.writeFiles([{path:'photo-input',content:bytes}]);const r=await box.runCommand({cmd:'/vercel/sandbox/venv/bin/python',args:['scripts/video-cutout.py','photo-input','photo-output.png'],cwd:'/vercel/sandbox'});if(r.exitCode!==0)throw new HttpError(422,'We could not prepare a clean cutout. Please use the framed-photo option.');const output=await box.readFileToBuffer({path:'photo-output.png'});if(!output||output.length>4*1048576)throw new HttpError(422,'Please use the framed-photo option for this image.');return output;}finally{await box.stop().catch(()=>{});}}
 export async function stopVideoSandbox(id,env=process.env){if(!id)return;const box=await Sandbox.get({...credentials(env),sandboxId:id});await box.stop();}
