@@ -2,7 +2,7 @@
 
 The Temple tracked-film template (`temple-film-v1`, collection `FMI ORIGINALS`) uses the shared `tracked-film-v1` compositor, editor and cloud export pipeline alongside `wedding-bells-v1` and `under-the-orange-tree-v1`. The soundtrack is locked to `temple-film-original` (the original 54.54 s audio extracted without re-encoding from the supplied reference reel).
 
-Status: **public trial**. Ashok accepted the lettering on 11 Dec 2026 at 3:42 PM IST and asked at 4:19 PM IST to add Temple to the public catalogue and deploy. The catalogue poster is the closing bride-and-groom frame (about 49.8 s), not the parents board. `release.approved` and `release.cloudVerified` are true. The proofs are the accepted local renders. A paid cloud export has not been run.
+Status: **public trial**. Ashok accepted the lettering on 11 Dec 2026 at 3:42 PM IST and asked at 4:19 PM IST to add Temple to the public catalogue and deploy. The catalogue poster is `poster-v2.jpg`, the closing bride-and-groom frame at about 49.8 s. The filename changed so phones do not keep the parents-board image cached at `poster-v1.jpg`. `release.approved` and `release.cloudVerified` are true. The proofs are the accepted local renders. A paid cloud export has not been run.
 
 ## Media
 
