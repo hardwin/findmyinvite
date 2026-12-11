@@ -8,6 +8,10 @@ Soul: [akay-soul.md](akay-soul.md) · standing facts: [project-context.md](proje
 
 Read this before `docs/handoff/STATUS.md`. The v0.9.0 handoff is the frozen baseline; this file is the current truth after that tag.
 
+## 2026-12-11 — Maapla picture change (Anbil workflow, ₹129 / ₹69)
+
+`film-oonjal-v1` v3 now offers the same Photos add-on as Anbil Avan: original film default, ChatGPT DIY ₹69, AI one-click ₹129 (plus 18% GST on the combined base). Scene prompts live in `shared/oonjal-photo.mjs` and feed `sceneUploadPrompt` / `oneClickScenePrompt`. Original still uses the v3 designer plate; picture-change stills reuse the v1 layered compositor.
+
 ## 2026-12-11 — Public UX follows the Video Funnel Dashboard
 
 Source: [Video Funnel Dashboard](https://app.notion.com/p/433a6c9140de81369de2c639261f5735) (11 Dec 2026, 83 latest signed-in drafts) and HQ v3. Plan: [ux-running-plan.md](ux-running-plan.md).

@@ -29,6 +29,6 @@ test('each scene option keeps its own reference, reviewable transparent PNG and 
  assert.equal(records.get('media/'+media.id+'.json').cutoutKey,undefined);
  await assert.rejects(prepareIllustratedPhoto({...request,slot:'reveal'}),/reference again/);
  await assert.rejects(prepareIllustratedPhoto({...request,draft:{...draft,id:randomUUID()}}),/this invitation/);
- assert.equal(sceneReferencePath(videoDefinition('film-oonjal-v1',3),'bride'),null);
+ assert.equal(sceneReferencePath(videoDefinition('film-oonjal-v1',3),'bride'),'/assets/video-scenes/v1/web/oonjal/page/assets/img/c_bride.png');
  assert.ok(sceneReferencePath(videoDefinition('film-jannal-v1'),'groom'));
 });

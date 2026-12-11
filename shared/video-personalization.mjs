@@ -8,6 +8,7 @@ import {trackedFilm,assertTrackedMaster} from './tracked-films.mjs';
 import {ANBIL_AVAN_ID,ANBIL_AVAN_MUSIC_ID,isAnbilAvanMaster} from './anbil-avan-video.mjs';
 import {ORANGE_TREE_MUSIC_ID} from './under-the-orange-tree-video.mjs';
 import {TEMPLE_FILM_MUSIC_ID} from './temple-film-video.mjs';
+import {withMaaplaPhotos} from './oonjal-photo.mjs';
 
 export const VIDEO_ID='kerala-christian-v1';
 export const LAYER_ORDER=Object.freeze(['background','characters','boards','text','petals']);
@@ -29,11 +30,12 @@ export const PHOTO_SLOTS=['groom','bride','couple'];
 export const DEFAULT_VIDEO_ID=TEMPLE_ID;
 const baseOonjal=catalogVideo('film-oonjal-v1');
 if(!baseOonjal)throw Error('The Oonjal template definition is missing.');
+Object.assign(baseOonjal,withMaaplaPhotos(baseOonjal));
 const editableOonjalFields=['brideEn','groomEn','weddingDate'];
 const fixedRecording={mode:'library',id:oonjalRecordingId};
 const oonjalDetails=source=>({...Object.fromEntries(editableOonjalFields.map(key=>[key,source[key]])),photos:{},music:fixedRecording});
-const designerOonjal={...baseOonjal,photoSlots:[],defaults:oonjalDetails(baseOonjal.defaults),example:oonjalDetails(baseOonjal.example),
- form:{...baseOonjal.form,steps:baseOonjal.form.steps.map(step=>({...step,questions:step.questions.filter(q=>editableOonjalFields.includes(q.path))})).filter(step=>step.questions.length||step.id==='review')}};
+const designerOonjal=withMaaplaPhotos({...baseOonjal,defaults:oonjalDetails(baseOonjal.defaults),example:oonjalDetails(baseOonjal.example),
+ form:{...baseOonjal.form,steps:baseOonjal.form.steps.map(step=>({...step,questions:step.questions.filter(q=>editableOonjalFields.includes(q.path))})).filter(step=>step.questions.length||step.id==='review')}});
 export function videoDefinition(id=DEFAULT_VIDEO_ID,masterVersion){
  if(id===designerOonjal.id&&masterVersion===3)return designerOonjal;
  const film=trackedFilm(id);if(film)return film.definition;

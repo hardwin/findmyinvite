@@ -29,6 +29,8 @@ test('cached readiness, missing media and disposed previews always settle',async
 test('Maapla can export without a local decoder while retaining server validation and other templates preview gates',async()=>{
  const master=await loadVideoMaster('film-oonjal-v1',3);
  assert.equal(videoRequiresLocalPreview(master),false);
+ assert.equal(videoRequiresLocalPreview(master,{}),false);
+ assert.equal(videoRequiresLocalPreview(master,{bride:{id:'x'}}),true);
  for(const m of [undefined,{id:'film-oonjal-v1',version:1},{id:'film-oonjal-v1',version:3},{id:'temple-v1',version:3,assetRevision:2},{id:'wedding-bells-v1',version:2,assetRevision:2}])assert.equal(videoRequiresLocalPreview(m),true);
  const options={complete:true,templateId:master.id,masterVersion:3};
  const content=normalizeVideoContent({...videoDefinition(master.id,3).example,brideEn:'Mozhi',groomEn:'Arjun',weddingDate:'2027-09-22'},options);

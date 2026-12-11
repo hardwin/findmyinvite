@@ -135,7 +135,7 @@ test('throttled scenes stay queued without spending a generation attempt and exi
 
 test('every editable template uses the same isolated role sheets, scene-specific directions and compact review previews',async()=>{
  const definitions=[...VIDEO_CATALOG,videoDefinition('temple-v1'),videoDefinition('kerala-christian-v1')];
- assert.equal(uploadScenes(videoDefinition('film-oonjal-v1',3)).length,0);
+ assert.equal(uploadScenes(videoDefinition('film-oonjal-v1',3)).length,3);
  for(const definition of definitions){
   const slots=uploadScenes(definition);
   if(!slots.length||definition.id==='film-anbil-avan-v1')continue; // Covered with retry and copy rejection above.

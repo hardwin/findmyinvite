@@ -16,7 +16,7 @@ test('the released designer film only personalises the two names and wedding dat
  const config=await videoConfig({},id,{tracks:[],assignments:[]},3);
  const fields=config.form.steps.flatMap(step=>step.questions.map(q=>q.path));
  assert.deepEqual(fields,['brideEn','groomEn','weddingDate']);
- assert.deepEqual(config.photoSlots,[]);
+ assert.deepEqual(config.photoSlots.map(s=>s.slot),['bride','groom','swing']);
  assert.equal(config.ready,false);
  assert.equal(config.defaults.music.id,oonjalRecordingId);
  assert.equal(videoNewOrSavedVersion(id,null),3);
@@ -32,7 +32,7 @@ test('the released designer film only personalises the two names and wedding dat
  assert.doesNotThrow(()=>requireVideoRelease(legacy,env));
  assert.throws(()=>pinVideoMasterVersion(id,{masterVersion:3},{payload:{}}),/different/);
  const example=videoDefinition(id,3).example,options={templateId:id,masterVersion:3,complete:true};
- const clean=normalizeVideoContent({...example,intro2:'OLD MONTH',music:{mode:'none'},photos:{bride:{}}},options);
+ const clean=normalizeVideoContent({...example,intro2:'OLD MONTH',music:{mode:'none'},photos:{unknown:{}}},options);
  assert.deepEqual(clean,example);
  assert.throws(()=>normalizeVideoContent({...example,brideEn:''},options));
  assert.throws(()=>normalizeVideoContent({...example,weddingDate:'2027-02-30'},options));

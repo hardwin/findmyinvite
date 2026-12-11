@@ -21,7 +21,12 @@ export function videoOffer(templateId, now = Date.now()){
  return {basePaise:free?0:49900,originalPaise:free?0:99900,offerLabel:'',tier:'standard'};
 }
 export const PHOTO_FEES=Object.freeze({original:0,diy:9900,oneclick:29900});
-export function photoFee(templateId,plan){if(!Object.hasOwn(PHOTO_FEES,plan))throw Error('Unknown photo option.');return templateId===LOTUS_ID&&plan!=='original'?9900:PHOTO_FEES[plan];}
+export const MAAPLA_PHOTO_FEES=Object.freeze({original:0,diy:6900,oneclick:12900});
+export function photoFee(templateId,plan){
+ if(!Object.hasOwn(PHOTO_FEES,plan))throw Error('Unknown photo option.');
+ if(templateId==='film-oonjal-v1')return MAAPLA_PHOTO_FEES[plan];
+ return templateId===LOTUS_ID&&plan!=='original'?9900:PHOTO_FEES[plan];
+}
 export function videoQuote(templateId, now = Date.now(),plan='original'){
  if(!Object.hasOwn(PHOTO_FEES,plan))throw Error('Unknown photo option.');
  const basePaise=videoOffer(templateId,now).basePaise+photoFee(templateId,plan),taxPaise=Math.round(basePaise*VIDEO_GST_BPS/10000);
