@@ -23,7 +23,7 @@ function Artwork({name,phone=false,priority=false}:{name:string;phone?:boolean;p
  </picture>;
 }
 
-export default function HeroOffers({query='',language='en'}:{query?:string;language?:string}){
+export default function HeroOffers({query='',language='en',search=true}:{query?:string;language?:string;search?:boolean}){
  const hero=useRef<HTMLElement>(null),[paused,setPaused]=useState(false);
  const wedding=videoOffer('wedding-bells-v1');
  useEffect(()=>{
@@ -90,7 +90,7 @@ export default function HeroOffers({query='',language='en'}:{query?:string;langu
   };
  },[paused]);
  const offers=[
-   <a className="di-offer-card di-offer-video" href={templateDetailsPath('wedding-bells-v1','video',language)} aria-label="Preview Wedding Bells video invitation">
+   <a className="di-offer-card di-offer-video" href={templateDetailsPath('wedding-bells-v1','video',language)} aria-label="Fill in details for Wedding Bells video invitation">
     <Artwork name="wedding-bells" priority/>
     <div className="di-offer-phone" aria-hidden="true"><Artwork name="wedding-bells-card" phone priority/><span className="di-offer-phone-camera"/><span className="di-offer-phone-home"/></div>
     <div className="di-offer-copy">
@@ -98,7 +98,7 @@ export default function HeroOffers({query='',language='en'}:{query?:string;langu
      <h2>Wedding Bells</h2>
      <p className="di-offer-type"><Video size={17} aria-hidden="true"/>Video invitation</p>
      <TemplatePrice amountPaise={wedding.basePaise} originalPaise={wedding.originalPaise}/>
-     <span className="di-offer-link">Preview this video <ArrowUpRight size={15} aria-hidden="true"/></span>
+     <span className="di-offer-link">Fill in your details <ArrowUpRight size={15} aria-hidden="true"/></span>
     </div>
    </a>,
    <a className="di-offer-card di-offer-website" href={'/templates?'+new URLSearchParams({kind:'website',lang:language})} aria-label="Explore wedding website templates">
@@ -123,7 +123,7 @@ export default function HeroOffers({query='',language='en'}:{query?:string;langu
    </a>
  ];
  return <section ref={hero} className="di-hero di-offer-hero" aria-labelledby="di-offer-heading">
-  <h1 id="di-offer-heading" className="di-offer-heading">Wedding invitation offers</h1>
+  <h1 id="di-offer-heading" className="di-offer-heading">The video you watched. Your details on it.</h1>
   <div className="di-offers-carousel">
    <HorizontalStrip className="di-offers-track" role="region" aria-label="Wedding invitation offers">
     {[-1,0,1].flatMap(copy=>offers.map((offer,index)=>cloneElement(offer,{
@@ -135,6 +135,6 @@ export default function HeroOffers({query='',language='en'}:{query?:string;langu
     {paused?<Play size={13} aria-hidden="true"/>:<Pause size={13} aria-hidden="true"/>}
    </button>
   </div>
-  <form className="di-search" role="search" action="/search" method="get"><input name="q" aria-label="Search designs" placeholder="Search a design, occasion or style" defaultValue={query}/><button aria-label="Search invitations"><Search size={21}/></button></form>
+  {search&&<form className="di-search" role="search" action="/search" method="get"><input name="q" aria-label="Search designs" placeholder="Search a design, occasion or style" defaultValue={query}/><button aria-label="Search invitations"><Search size={21}/></button></form>}
  </section>;
 }

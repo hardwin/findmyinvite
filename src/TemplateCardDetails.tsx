@@ -22,7 +22,7 @@ export default function TemplateCardDetails({name,kind,useHref,detailsHref,templ
    {label&&<span className="di-offer-label"><Gift size={16} aria-hidden="true"/><span>{label}</span></span>}
    <OfferCountdown seconds={campaign?.secondsLeft}/>
    <div className="di-card-price"><TemplatePrice amountPaise={offer} originalPaise={original}/></div>
-   <a className="di-use-template" href={useHref} aria-label={'Use Template: '+name}><PenLine size={14} aria-hidden="true"/><span>Use Template</span></a>
+   <a className="di-use-template" href={useHref} aria-label={(kind==='video'?'Fill in details: ':'Use Template: ')+name}><PenLine size={14} aria-hidden="true"/><span>{kind==='video'?'Fill in your details':'Use Template'}</span></a>
   </div>:<span className="di-offer-label">Preview only</span>}
  </div>;
 }

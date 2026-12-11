@@ -10,6 +10,10 @@ test('home, template libraries and saved invitations use Discovery',async()=>{
  assert.ok(discovery.includes('href="/templates?kind=video"'));
  assert.ok(discovery.includes("params.get('product')"));
  assert.ok(discovery.includes('href="/dashboard"'));
+ assert.ok(discovery.includes('<VideoCollection limit={8}/>'));
+ assert.ok(discovery.includes('search={false}'));
+ assert.equal(discovery.includes('Trending searches'),false);
+ assert.equal(discovery.includes('BrowseCategories'),false);
 });
 
 test('legacy storefront components retain their catalogue and checkout links',async()=>{
