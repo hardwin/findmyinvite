@@ -32,10 +32,11 @@ The live gaps HQ named:
 
 Copy the Wedding Bells converting path onto every video that still has Photos:
 
-1. Instagram landing is the exact product (`share=card-v1`): watch, price on the page, **Fill in your details**.
-2. Unpaid drafts default to **original film**. Linear Next skips Photos while original is selected. Photos stays a tab for upgrades.
-3. On Review the primary button is always **Pay ₹** or **Create my video**, never “Confirm details”. The tick still gates the charge; tapping Pay with no tick focuses the tick.
-4. Spoken buttons stay HQ: Fill in your details · Continue editing · Pay ₹ · Create my video · Copy download link.
+1. Home leads with invitation videos. No trending searches, category rail, or website masonry on `/`.
+2. Instagram landing is the exact product (`share=card-v1`): watch, price on the page, **Fill in your details**.
+3. Unpaid drafts default to **original film**. Linear Next skips Photos while original is selected. Photos stays a tab for upgrades.
+4. On Review the primary button is always **Pay ₹** or **Create my video**, never “Confirm details”. The tick still gates the charge; tapping Pay with no tick focuses the tick.
+5. Spoken buttons stay HQ: Fill in your details · Continue editing · Pay ₹ · Create my video · Copy download link.
 
 ## Not this slice
 

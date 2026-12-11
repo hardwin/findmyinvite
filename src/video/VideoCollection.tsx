@@ -138,7 +138,6 @@ export default function VideoCollection({limit,library=false,query='',tradition=
  useEffect(()=>{window.dispatchEvent(new Event('catalog-stop-all'));},[query]);
  const filtered:VideoEntry[]=filterVideoCatalog(entries,{query,tradition,setting,collection,sort});
  const visible=sort==='default'?recommendInvitations(filtered,preferences):filtered;
- if(limit&&!loading&&!error&&!visible.length)return null;
  const allVideosHref='/templates?'+new URLSearchParams({kind:'video',...(query?{q:query}:{})});
  return <section className="di-video-collection" aria-label="Invitation Videos">
   {!library&&<header><h2 className="di-collection-title">Invitation Videos</h2></header>}

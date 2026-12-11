@@ -23,7 +23,7 @@ function Artwork({name,phone=false,priority=false}:{name:string;phone?:boolean;p
  </picture>;
 }
 
-export default function HeroOffers({query='',language='en'}:{query?:string;language?:string}){
+export default function HeroOffers({query='',language='en',search=true}:{query?:string;language?:string;search?:boolean}){
  const hero=useRef<HTMLElement>(null),[paused,setPaused]=useState(false);
  const wedding=videoOffer('wedding-bells-v1');
  useEffect(()=>{
@@ -135,6 +135,6 @@ export default function HeroOffers({query='',language='en'}:{query?:string;langu
     {paused?<Play size={13} aria-hidden="true"/>:<Pause size={13} aria-hidden="true"/>}
    </button>
   </div>
-  <form className="di-search" role="search" action="/search" method="get"><input name="q" aria-label="Search designs" placeholder="Search a design, occasion or style" defaultValue={query}/><button aria-label="Search invitations"><Search size={21}/></button></form>
+  {search&&<form className="di-search" role="search" action="/search" method="get"><input name="q" aria-label="Search designs" placeholder="Search a design, occasion or style" defaultValue={query}/><button aria-label="Search invitations"><Search size={21}/></button></form>}
  </section>;
 }

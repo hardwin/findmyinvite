@@ -14,7 +14,7 @@ Source: [Video Funnel Dashboard](https://app.notion.com/p/433a6c9140de81369de2c6
 
 Chart: Wedding Bells 3 editor / 8 details / 0 photos / 3 unpaid / **18 paid**. Anbil 5 details / **18 photos** / 5 unpaid / 9 paid. Totals Editor 3, Details/review **21**, Photos 19, Checkout unpaid **11**, Paid **29**. 43 never issued checkout. 11 of 40 issued did not capture.
 
-Wedding Bells converts because it has no Photos step. Original film is the unpaid default; Next and resume skip Photos. Review’s primary is always **Pay ₹** / **Create my video** (the confirm tick still gates the charge). Product CTA is **Fill in your details**. Share landings play the exact Reel. Homepage leads with invitation videos. ChungDoi / Instamart clones stay retired. Do not change prices off this snapshot. Do not guess the 11 unpaid Razorpay orders.
+Wedding Bells converts because it has no Photos step. Original film is the unpaid default; Next and resume skip Photos. Review’s primary is always **Pay ₹** / **Create my video** (the confirm tick still gates the charge). Product CTA is **Fill in your details**. Share landings play the exact Reel. Homepage is invitation videos only: no trending searches, category rail, or website masonry on `/`. ChungDoi / Instamart clones stay retired. Do not change prices off this snapshot. Do not guess the 11 unpaid Razorpay orders.
 
 ## 2026-10-30 — Homepage is ChungDoi clone
 
