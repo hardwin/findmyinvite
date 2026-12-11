@@ -51,7 +51,7 @@ body.di-site .content-page,body.di-site .editor-shell{background:#fffdf9;color:#
 .di-expanded-card .di-video-demo .di-preview-sound{bottom:3.375rem}
 .di-app .di-collection-title{margin:0 0 1.125rem;font:700 1.75rem/1.2 Montserrat,Arial,sans-serif;letter-spacing:-.025em}
 .di-video-collection{margin:2.5rem 0}
-.di-video-collection>header{display:flex;align-items:center;justify-content:space-between;gap:1.125rem;margin-bottom:1.125rem}
+.di-video-collection>header{display:flex;flex-direction:column;align-items:flex-start;gap:0.25rem;margin-bottom:1.125rem}
 .di-video-collection>header .di-collection-title{margin:0}
 .di-video-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem;align-items:start;scrollbar-width:none}
 .di-video-cards::-webkit-scrollbar{display:none}
