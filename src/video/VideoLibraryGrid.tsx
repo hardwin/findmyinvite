@@ -5,9 +5,9 @@ import './video-library.css';
 
 const PAGE_SIZE=12;
 
-export default function VideoLibraryGrid({entries,renderCard}:{entries:VideoEntry[];renderCard:(entry:VideoEntry)=>ReactNode}){
+export default function VideoLibraryGrid({entries,renderCard,paged=true}:{entries:VideoEntry[];renderCard:(entry:VideoEntry)=>ReactNode;paged?:boolean}){
  const [limit,setLimit]=useState(PAGE_SIZE);
- const shown=entries.slice(0,limit),hasMore=limit<entries.length;
+ const shown=paged?entries.slice(0,limit):entries,hasMore=paged&&limit<entries.length;
  const grid=useSearchMasonry(shown.length,false,shown.map(entry=>entry.id).join('|'));
  const more=useRef<HTMLDivElement>(null);
 

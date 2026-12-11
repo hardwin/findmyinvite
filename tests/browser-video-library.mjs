@@ -77,8 +77,10 @@ for(const engine of [chromium,webkit]){
   await page.getByRole('button',{name:'Close fullscreen preview',exact:true}).click();await packing();
   // Error copy changes a card's height; packing must remain correct.
   await page.locator('.di-card-status').first().waitFor();await packing();
-  await page.goto(origin+'/');await page.locator('.di-video-featured').waitFor();
-  assert.equal(await page.locator('.di-video-featured .di-video-card').count(),8,'Homepage keeps its existing featured layout');
+  await page.goto(origin+'/');await page.locator('.di-video-library-grid').waitFor();
+  assert.equal(await page.locator('.di-video-library-grid .di-video-card').count(),templates.length,'Homepage shows every video in a Pinterest grid');
+  assert.equal(await page.locator('.di-collection-more').count(),0);
+  assert.equal(await page.getByRole('navigation',{name:'Invitation type'}).getByRole('link',{name:'Videos',exact:true}).getAttribute('aria-current'),'page');
   assert.equal(await page.getByRole('combobox').count(),0);
   await page.goto(origin+'/templates?kind=website');await page.getByRole('combobox',{name:'Style',exact:true}).waitFor();
   assert.deepEqual(await page.getByRole('combobox').allTextContents(),['Style','Collection','Featured']);

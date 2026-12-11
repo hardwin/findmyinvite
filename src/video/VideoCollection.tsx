@@ -8,6 +8,7 @@ import {templateDetailsPath} from '../../shared/template-sharing.mjs';
 import TemplatePreviewDialog from '../TemplatePreviewDialog';
 import VideoLibraryGrid from './VideoLibraryGrid';
 import HorizontalStrip from '../HorizontalStrip';
+import KindSwitch from '../KindSwitch';
 import {useVideoCatalog,type VideoEntry} from './catalog';
 import {useInvitationPreferences} from '../invitation-preferences';
 import {recommendInvitations} from '../../shared/invitation-preferences.mjs';
@@ -125,25 +126,29 @@ export function VideoCard({entry,showDetails=true,preview=entry.preview,autoStar
   {failed&&<small className="di-card-status" role="status">Preview could not load. Try again.</small>}
  </article>}</TemplatePreviewDialog>;
 }
-export default function VideoCollection({limit,library=false,query='',tradition='all',setting='all',collection='all',sort='default',onClearQuery}:{limit?:number;library?:boolean;query?:string;tradition?:string;setting?:string;collection?:string;sort?:string;onClearQuery?:()=>void}){
+export default function VideoCollection({limit,library=false,home=false,query='',tradition='all',setting='all',collection='all',sort='default',onClearQuery}:{limit?:number;library?:boolean;home?:boolean;query?:string;tradition?:string;setting?:string;collection?:string;sort?:string;onClearQuery?:()=>void}){
  const {entries,loading,error,retry}=useVideoCatalog();
- const [mobileHomepage,setMobileHomepage]=useState(()=>Boolean(limit)&&window.matchMedia(mobileViewport).matches);
+ const [mobileHomepage,setMobileHomepage]=useState(()=>home&&window.matchMedia(mobileViewport).matches);
  useEffect(()=>{
-  if(!limit)return;
+  if(!home)return;
   const query=window.matchMedia(mobileViewport),update=()=>setMobileHomepage(query.matches);
   update();query.addEventListener('change',update);
   return ()=>query.removeEventListener('change',update);
- },[limit]);
+ },[home]);
  const preferences=useInvitationPreferences();
  useEffect(()=>{window.dispatchEvent(new Event('catalog-stop-all'));},[query]);
  const filtered:VideoEntry[]=filterVideoCatalog(entries,{query,tradition,setting,collection,sort});
  const visible=sort==='default'?recommendInvitations(filtered,preferences):filtered;
  const allVideosHref='/templates?'+new URLSearchParams({kind:'video',...(query?{q:query}:{})});
+ const masonry=library||home;
  return <section className="di-video-collection" aria-label="Invitation Videos">
-  {!library&&<header><h2 className="di-collection-title">Invitation Videos</h2></header>}
+  {!library&&<header>
+   {home&&<KindSwitch current="video"/>}
+   <h2 className="di-collection-title">Invitation Videos</h2>
+  </header>}
   {loading?<p role="status">Loading invitation videos…</p>:error?<p role="alert">The video collection could not load. <button type="button" className="di-button" onClick={()=>{void retry();}}>Retry</button></p>:<>
    {query&&onClearQuery&&<p>Results for “{query}” <button type="button" onClick={onClearQuery}>Clear search</button></p>}
-   {visible.length?library?<VideoLibraryGrid key={[query,tradition,setting,collection,sort,preferences?.tradition].join('|')} entries={visible} renderCard={entry=><VideoCard key={entry.id} entry={entry}/>}/>:<>
+   {visible.length?masonry?<VideoLibraryGrid key={[query,tradition,setting,collection,sort,preferences?.tradition,home?'home':''].join('|')} entries={visible} paged={!home} renderCard={entry=><VideoCard key={entry.id} entry={entry} preview={home&&mobileHomepage?entry.mobilePreview??entry.preview:entry.preview}/>}/>:<>
     <HorizontalStrip className={'di-video-cards'+(limit?' di-video-featured':'')} role="region" aria-label="Invitation video templates" tabIndex={0}>
      {visible.slice(0,limit).map(e=><VideoCard key={e.id} entry={e} preview={limit&&mobileHomepage?e.mobilePreview??e.preview:e.preview}/>)}
      {limit&&<a className="di-video-view-all" href={allVideosHref}><ArrowRight size={28}/><span>View all videos</span></a>}
