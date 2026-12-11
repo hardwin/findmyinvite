@@ -14,7 +14,7 @@ const anonymous=async()=>{throw new HttpError(401,'Sign in.');};
 
 test('public visibility is explicit and independent of free pricing or renderer approval',async()=>{
  assert.deepEqual(PUBLIC_VIDEO_IDS,['wedding-bells-v1','film-oonjal-v1','film-were-next-v1','film-anbil-avan-v1','film-lotus-courtyard-v1','under-the-orange-tree-v1']);
- for(const id of ['temple-v1','film-drive-v1','kerala-christian-v1','invented'])assert.equal(isPublicVideo(id),false);
+ for(const id of ['temple-v1','temple-film-v1','film-drive-v1','kerala-christian-v1','invented'])assert.equal(isPublicVideo(id),false);
  assert.equal(isPublicVideo('under-the-orange-tree-v1'),true);
  await requireVideoVisibility({},'wedding-bells-v1',null,{authenticate:()=>assert.fail('Public design must not require authentication')});
  await assert.rejects(requireVideoVisibility({},hidden,null,{authenticate:anonymous,authorizeOperator:deny}),{status:404});

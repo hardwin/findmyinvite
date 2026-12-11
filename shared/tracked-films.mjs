@@ -2,6 +2,7 @@ export {weddingBellsCleanFrame as cleanFrame,weddingBellsLayerVisibility as laye
 import {WEDDING_BELLS_DEFINITION,WEDDING_BELLS_OUTPUT,weddingBellsText} from './wedding-bells-video.mjs';
 import {WEDDING_BELLS_CURRENT_VERSION} from './wedding-bells-version.mjs';
 import {orangeTreeDefinition,orangeTreeText} from './under-the-orange-tree-video.mjs';
+import {templeFilmDefinition,templeFilmText} from './temple-film-video.mjs';
 
 // Tracked films share the editor and export pipeline. A revision can pin a
 // particular calibration or declare a fully clean plate with a visibility-only matte.
@@ -9,6 +10,8 @@ export const TRACKED_FILMS=[
  {definition:WEDDING_BELLS_DEFINITION,offer:'christmas',format:weddingBellsText,output:WEDDING_BELLS_OUTPUT,current:WEDDING_BELLS_CURRENT_VERSION,
   revisions:{1:{},2:{surfaces:'surfaces-tracked-v1.json',restoration:'tracked-visibility-v1.mp4'}}},
  {definition:orangeTreeDefinition,offer:'christmas',format:orangeTreeText,output:{width:720,height:1280,fps:30,frames:1125,duration:37.5},current:1,
+  revisions:{1:{cleanPlate:true,surfaces:'surfaces-v1.json',background:'plate-v1.mp4'}}},
+ {definition:templeFilmDefinition,offer:'christmas',format:templeFilmText,output:{width:720,height:1280,fps:24,frames:1307,duration:54.458},current:1,staged:true,
   revisions:{1:{cleanPlate:true,surfaces:'surfaces-v1.json',background:'plate-v1.mp4'}}}
 ];
 const registry=new Map(TRACKED_FILMS.map(film=>[film.definition.id,film]));

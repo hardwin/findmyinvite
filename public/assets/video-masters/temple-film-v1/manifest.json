@@ -1,0 +1,167 @@
+{
+  "id": "temple-film-v1",
+  "version": 1,
+  "rendererVersion": "tracked-film-v1",
+  "output": {
+    "width": 720,
+    "height": 1280,
+    "fps": 24,
+    "frames": 1307,
+    "duration": 54.458
+  },
+  "layerOrder": [
+    "background",
+    "text"
+  ],
+  "assets": {
+    "background": {
+      "path": "/assets/video-masters/temple-film-v1/plate-v1.mp4",
+      "kind": "video",
+      "sha256": "d269c80d93f6b6a0e208068dd0c194f7337ff36d417428b1e6306893e4f9a36d"
+    },
+    "restoration": {
+      "path": "/assets/video-masters/temple-film-v1/visibility-v1.mp4",
+      "kind": "video",
+      "sha256": "9869de5e729967f30266831337bc365fbf0633f0abeb42a9abc71037dd12852e"
+    },
+    "surfaces": {
+      "path": "/assets/video-masters/temple-film-v1/surfaces-v1.json",
+      "kind": "data",
+      "sha256": "13486083f71b352bb100bf80e226ad348d3d8bb6ebcd8c68e1ec540a287256f0"
+    },
+    "audio": {
+      "path": "/assets/video-masters/temple-film-v1/original-audio.m4a",
+      "kind": "audio",
+      "sha256": "bcb4e520fdab757b28ba6bb87e3ccba60ceeade748ee2a48109b6c338aef74c0"
+    },
+    "Script": {
+      "path": "/assets/video-masters/temple-film-v1/GreatVibes-Regular.woff2",
+      "kind": "font",
+      "sha256": "c59dc73d29daf142ef2431f455d21464172374aa750d793a79d608735db2d856"
+    },
+    "Serif": {
+      "path": "/assets/video-masters/temple-film-v1/CrimsonPro-Medium.woff2",
+      "kind": "font",
+      "sha256": "7d264f53a589d61475041f980a2f35a88cde1ec7012a8f661419e99769492684"
+    },
+    "SerifBold": {
+      "path": "/assets/video-masters/temple-film-v1/CrimsonPro-SemiBold.woff2",
+      "kind": "font",
+      "sha256": "2d8f33b2352a04f3ed3af648df66d053c00d5c3ccbe793797273509824a5044a"
+    },
+    "Sans": {
+      "path": "/assets/video-masters/temple-film-v1/Cabin-Medium.woff2",
+      "kind": "font",
+      "sha256": "35ad79767e8912630e46ce280004cbe2ecb9760139d5833baa366c7e8e39a0e7"
+    },
+    "SansBold": {
+      "path": "/assets/video-masters/temple-film-v1/Cabin-SemiBold.woff2",
+      "kind": "font",
+      "sha256": "93c1d2b407063bfa62a028ff3154e8f29aae06325971d657e925962bbe49253f"
+    },
+    "NotoSerifMalayalam": {
+      "path": "/assets/video-masters/temple-film-v1/NotoSerifMalayalam.woff2",
+      "kind": "font",
+      "sha256": "201c4862d1edbd73d32afb94ca57ce5a67ad5729f3408bc6b9d5f608505a5375"
+    }
+  },
+  "scenes": [
+    {
+      "id": "opening",
+      "name": "Opening",
+      "start": 0,
+      "end": 162,
+      "reviewFrame": 96,
+      "layers": []
+    },
+    {
+      "id": "family",
+      "name": "Family invitation",
+      "start": 162,
+      "end": 266,
+      "reviewFrame": 210,
+      "layers": []
+    },
+    {
+      "id": "groom",
+      "name": "Groom",
+      "start": 266,
+      "end": 372,
+      "reviewFrame": 312,
+      "layers": []
+    },
+    {
+      "id": "bride",
+      "name": "Bride",
+      "start": 372,
+      "end": 492,
+      "reviewFrame": 420,
+      "layers": []
+    },
+    {
+      "id": "parents",
+      "name": "Parents",
+      "start": 492,
+      "end": 612,
+      "reviewFrame": 552,
+      "layers": []
+    },
+    {
+      "id": "ceremony",
+      "name": "Wedding ceremony",
+      "start": 612,
+      "end": 738,
+      "reviewFrame": 672,
+      "layers": []
+    },
+    {
+      "id": "venue",
+      "name": "Wedding venue",
+      "start": 738,
+      "end": 850,
+      "reviewFrame": 792,
+      "layers": []
+    },
+    {
+      "id": "reception",
+      "name": "Reception",
+      "start": 850,
+      "end": 998,
+      "reviewFrame": 912,
+      "layers": []
+    },
+    {
+      "id": "invited",
+      "name": "Invited by",
+      "start": 998,
+      "end": 1138,
+      "reviewFrame": 1044,
+      "layers": []
+    },
+    {
+      "id": "closing",
+      "name": "Save the date",
+      "start": 1138,
+      "end": 1307,
+      "reviewFrame": 1236,
+      "layers": []
+    }
+  ],
+  "cleanTextRanges": [
+    {
+      "start": 0,
+      "end": 1307
+    }
+  ],
+  "release": {
+    "approved": false,
+    "status": "draft-review",
+    "rendererVersion": "tracked-film-v1",
+    "cloudVerified": false,
+    "proofs": {}
+  },
+  "catalog": {
+    "poster": "poster-v1.jpg",
+    "preview": "catalog-preview-v1.mp4"
+  }
+}

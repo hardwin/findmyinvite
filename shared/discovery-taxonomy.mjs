@@ -35,6 +35,7 @@ export const discoveryTaxonomy={
 // Reviewed against the authored video posters and supported occasions. These facets
 // let descriptive searches find designs whose titles are in Tamil or use a brand name.
 export const videoDiscoveryTaxonomy={
+ 'temple-film-v1':entry('hindu','temple',['gold','burgundy','ivory'],['floral','3d','toon']),
  'under-the-orange-tree-v1':entry('christian','garden',['ivory','gold','burgundy'],['floral','3d','toon']),
  'wedding-bells-v1':entry('christian','church',['ivory','gold'],['floral','3d','toon']),
  'temple-v1':entry('hindu','temple',['gold','blush'],['floral','3d','toon']),

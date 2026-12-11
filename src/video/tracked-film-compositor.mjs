@@ -70,7 +70,8 @@ export class TrackedFilmCompositor {
    const value=values[field.binding]||'',unchanged=value===(this.data.reference[field.binding]||'');
    if(unchanged&&!ornament&&!s.keyframes&&!s.track.some(row=>cleanFrame(this.master,row.frame)))continue;
    if(field.box&&!value)continue;
-   const ink=field.box?filmInk(s,field,value,this.fontFamily):null;
+   const peers=field.group?s.fields.filter(f=>f!==field&&f.group===field.group&&f.box&&!f.flourish&&values[f.binding]).map(f=>({field:f,value:values[f.binding]})):[];
+   const ink=field.box?filmInk(s,field,value,this.fontFamily,peers):null;
    const textCanvas=ink?.surface||this.lettering(s,field,value),texture=new THREE.CanvasTexture(textCanvas);texture.minFilter=THREE.LinearFilter;texture.generateMipmaps=false;
    const areaInk=!!ink&&s.inkSampling==='area';
    texture.premultiplyAlpha=areaInk;

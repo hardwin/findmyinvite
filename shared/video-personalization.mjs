@@ -7,6 +7,7 @@ import {catalogVideo} from './video-catalog.mjs';
 import {trackedFilm,assertTrackedMaster} from './tracked-films.mjs';
 import {ANBIL_AVAN_ID,ANBIL_AVAN_MUSIC_ID,isAnbilAvanMaster} from './anbil-avan-video.mjs';
 import {ORANGE_TREE_MUSIC_ID} from './under-the-orange-tree-video.mjs';
+import {TEMPLE_FILM_MUSIC_ID} from './temple-film-video.mjs';
 
 export const VIDEO_ID='kerala-christian-v1';
 export const LAYER_ORDER=Object.freeze(['background','characters','boards','text','petals']);
@@ -41,7 +42,7 @@ export function videoDefinition(id=DEFAULT_VIDEO_ID,masterVersion){
  if(id===VIDEO_ID)return {id,form:VIDEO_FORM,defaults:VIDEO_DEFAULTS,name:'Kerala Christian Wedding',collection:'THE KERALA CHRISTIAN COLLECTION',description:'A sunlit church, your favourite people, and words that are entirely yours.',filename:'christian-wedding.mp4'};
  throw Error('This video template is unavailable.');
 }
-const seedMusic=Object.fromEntries(seeds.map(t=>[t.id,{path:t.asset,label:t.title,credit:t.credit+(['wedding-bells-original',ANBIL_AVAN_MUSIC_ID,ORANGE_TREE_MUSIC_ID].includes(t.id)?'':' Trimmed and faded for this invitation.'),license:t.licenseUrl}]));
+const seedMusic=Object.fromEntries(seeds.map(t=>[t.id,{path:t.asset,label:t.title,credit:t.credit+(['wedding-bells-original',ANBIL_AVAN_MUSIC_ID,ORANGE_TREE_MUSIC_ID,TEMPLE_FILM_MUSIC_ID].includes(t.id)?'':' Trimmed and faded for this invitation.'),license:t.licenseUrl}]));
 export const MUSIC={...seedMusic,canon:seedMusic['canon-in-d']};
 /** @param {object} input @param {{complete?:boolean,templateId?:string,masterVersion?:number,sceneChecks?:Record<string,string>}} options */
 export function normalizeVideoContent(input,{complete=false,templateId=VIDEO_ID,masterVersion,sceneChecks}={}){

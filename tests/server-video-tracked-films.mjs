@@ -11,9 +11,10 @@ import {loadVideoMaster,videoConfig} from '../server/video-personalise.mjs';
 import {videoDefaultMusic} from '../server/video-music.mjs';
 import {videoPrice} from '../server/video-payments.mjs';
 import {isPublicVideo} from '../shared/video-visibility.mjs';
-import {usesOriginalOrangeTreeAudio,usesOriginalTrackedAudio} from '../shared/music-selection.mjs';
+import {usesOriginalOrangeTreeAudio,usesOriginalTempleFilmAudio,usesOriginalTrackedAudio} from '../shared/music-selection.mjs';
 import {catalogPreviewPlayback} from '../shared/catalog-preview-playback.mjs';
 import {orangeTreeDefinition,orangeTreeText,ORANGE_TREE_ID,ORANGE_TREE_MUSIC,ORANGE_TREE_MUSIC_ID} from '../shared/under-the-orange-tree-video.mjs';
+import {templeFilmDefinition,templeFilmText,TEMPLE_FILM_ID,TEMPLE_FILM_MUSIC,TEMPLE_FILM_MUSIC_ID} from '../shared/temple-film-video.mjs';
 import {trackedFilmNeedsOverlay,trackedFilmOverlayAssets,TRACKED_FILM_OVERLAY_CODE,TRACKED_FILM_OVERLAY_BROWSER,stageTrackedFilmWorker,trackedFilmAssetOrigin} from '../server/tracked-film-worker-overlay.mjs';
 
 const read=path=>readFile(new URL('../public'+path,import.meta.url));
@@ -85,7 +86,7 @@ for(const {definition,format,current,revisions,staged} of TRACKED_FILMS){
    const config=await videoConfig({VIDEO_PERSONALISE_ENABLED:'1'},id,{tracks:[],assignments:[]});
    assert.equal(config.ready,true);
    assert.equal(assertMaster(config.master,{released:true}),config.master);
-   assert.deepEqual(config.defaults.music,ORANGE_TREE_MUSIC);
+   assert.deepEqual(config.defaults.music,definition.lockedMusic);
   }
  });
 }
@@ -212,4 +213,35 @@ test('tracked board lettering follows linked poses without stretching on near-st
   }
  }
  assert.ok(linked>0);
+});
+
+test('Temple shares Christmas pricing, locks its original soundtrack, and stages the tracked-film worker overlay',async()=>{
+ const price=videoPrice({},TEMPLE_FILM_ID);
+ assert.deepEqual(price,videoPrice({},'wedding-bells-v1'));
+ assert.equal(price.amount,82482);
+ assert.equal(templeFilmDefinition.lockedMusic,TEMPLE_FILM_MUSIC);
+ assert.equal(MUSIC[TEMPLE_FILM_MUSIC_ID].label,'Temple — original soundtrack');
+ assert.equal(templeFilmDefinition.form.steps.some(s=>s.id==='music'),false);
+ assert.equal(templeFilmDefinition.form.steps.at(-1).id,'review');
+ assert.deepEqual(videoDefaultMusic(TEMPLE_FILM_ID,{tracks:[],assignments:[]}),TEMPLE_FILM_MUSIC);
+ assert.doesNotMatch(MUSIC[TEMPLE_FILM_MUSIC_ID].credit,/trimmed|faded/i);
+ const master=await loadVideoMaster(TEMPLE_FILM_ID);
+ const content=normalizeVideoContent({...templeFilmDefinition.example,music:{mode:'none'}},{templateId:TEMPLE_FILM_ID,complete:true});
+ assert.deepEqual(content.music,TEMPLE_FILM_MUSIC);
+ assert.equal(usesOriginalTempleFilmAudio(master,content.music),true);
+ assert.equal(usesOriginalTrackedAudio(master,content.music),true);
+ assert.equal(usesOriginalTempleFilmAudio(master,{mode:'library',id:'heartwarming'}),false);
+ const sha=b=>createHash('sha256').update(b).digest('hex');
+ assert.equal(sha(await readFile(new URL('../public/assets/music-library/temple-film-original.m4a',import.meta.url))),master.assets.audio.sha256);
+ assert.equal(catalogPreviewPlayback(TEMPLE_FILM_ID,'/assets/video-masters/temple-film-v1/catalog-preview-v1.mp4',TEMPLE_FILM_MUSIC).embeddedMusic,true);
+ assert.equal(trackedFilmNeedsOverlay(master),true);
+ const assets=trackedFilmOverlayAssets(master);
+ assert.ok(assets.some(a=>a.path.endsWith('/temple-film-v1/plate-v1.mp4')));
+ assert.ok(assets.some(a=>a.path.endsWith('/temple-film-v1/surfaces-v1.json')));
+ assert.ok(TRACKED_FILM_OVERLAY_CODE.some(f=>f.sandbox==='shared/temple-film-video.mjs'));
+ const formatted=templeFilmText(normalizeVideoContent({...templeFilmDefinition.example,weddingDate:'2027-02-01',weddingTime:'07:15',receptionDate:'2027-02-02',receptionTime:'19:45'},{templateId:TEMPLE_FILM_ID,complete:true}));
+ assert.equal(formatted.weddingDate,'1st February 2027');
+ assert.equal(formatted.weddingTime,'7:15 a.m.');
+ assert.equal(formatted.receptionDate,'2nd February 2027');
+ assert.equal(formatted.receptionTime,'7:45 p.m. onwards');
 });

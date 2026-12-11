@@ -8,5 +8,21 @@ export const trackedFilmEdits={
   receptionIntro:'Family',receptionHeading:'Dinner',receptionDate:'2027-02-15',receptionTime:'19:30',
   receptionVenue:'Rosewood Gardens',receptionAddress:'Kochi',
   closing1:'Join us',closing2:'on our big day'
+ },
+ 'temple-film-v1':{
+  opening1:'Sri',opening2:'Vigneshwaraya Namah',
+  familyNames:'Raman & Krishnan',familySubtitle1:'Families',familySubtitle2:'Wedding Invite',
+  groomLabel:'Mr.',groom:'Karthik Narayan',
+  brideLabel:'Ms.',bride:'Meenakshi Sundaram',
+  parentsIntro:'Seeking the Blessings of',
+  groomParentsHeading:'Groom Parents',groomFather:'Mr. Venkataraman',groomMother:'& Mrs. Lakshmi',
+  brideParentsHeading:'Bride Parents',brideFather:'Mr. Sundaramurthy',brideMother:'& Mrs. Kavitha',
+  ceremonyHeading:'Muhurtham',weddingDate:'2027-02-14',weddingTime:'09:30',ceremonyNote:'Auspicious Morning',
+  venueHeading:'Ceremony Venue',church:'Sri Padmavathi Kalyana Mandapam',address:'Mylapore',venueCity:'Chennai',
+  receptionHeading:'Evening Reception',receptionDate:'2027-02-13',receptionTime:'18:30',
+  receptionVenue:'Grand Chola Pavilion',receptionAddress:'Guindy, Chennai',
+  invitedHeading:'Warmly Invited By',host1:'Mr. Rajagopal',host2:'Mrs. Revathi',host3:'Master. Pranav & Diya',
+  invitedClosing:'With Warm Regards',
+  closingHeading:'BLOCK THE DATE',closingDate:'13 & 14 FEBRUARY',closingYear:'2027'
  }
 };

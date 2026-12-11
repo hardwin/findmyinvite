@@ -37,6 +37,20 @@
     "revision": 0
   },
   {
+    "id": "temple-film-original",
+    "title": "Temple — original soundtrack",
+    "artist": "FindMyInvite",
+    "mood": "Temple wedding film",
+    "duration": 54.540816,
+    "asset": "/assets/music-library/temple-film-original.m4a",
+    "sourceUrl": "https://www.instagram.com/p/Dd5j-bgIsA6/",
+    "license": "Owner-provided recording",
+    "credit": "Original soundtrack extracted without re-encoding from the Temple wedding film supplied by the FindMyInvite owner.",
+    "status": "ready",
+    "archived": false,
+    "revision": 0
+  },
+  {
     "id": "heartwarming",
     "title": "Heartwarming",
     "artist": "Kevin MacLeod",
