@@ -49,6 +49,11 @@ for(const tid of ['film-oonjal-v1','film-anbil-avan-v1'])test(tid+' sends ₹352
  assert.equal((await f.service.verify(owner,id,tid,f.response(payment))).unlocked,true);
  assert.equal((await f.service.requireAccess(owner,id,tid)).status,'captured');
 });
+for(const [plan,total] of [['original',35282],['diy',43424],['oneclick',50504]])test('Maapla '+plan+' checkout sends ₹'+(total/100).toFixed(2)+' and unlocks only after capture',async()=>{
+ const f=fixture(),id=randomUUID(),tid='film-oonjal-v1';
+ const order=await f.service.order(owner,id,tid,plan);assert.equal(order.amount,total);assert.equal(f.created[0].amount,total);assert.equal(order.unlocked,false);await assert.rejects(f.service.requireAccess(owner,id,tid),{status:402});
+ const payment=f.captured(order,{amount:total});assert.equal((await f.service.verify(owner,id,tid,f.response(payment))).unlocked,true);assert.equal((await f.service.requireAccess(owner,id,tid)).photo_plan,plan);
+});
 for(const plan of ['original','diy','oneclick'])test('Lotus '+plan+' checkout sends the exact total and unlocks only after capture',async()=>{
  const f=fixture(),id=randomUUID(),tid='film-lotus-courtyard-v1',total=plan==='original'?47082:58764;
  const order=await f.service.order(owner,id,tid,plan);assert.equal(order.amount,total);assert.equal(f.created[0].amount,total);assert.equal(order.unlocked,false);await assert.rejects(f.service.requireAccess(owner,id,tid),{status:402});
