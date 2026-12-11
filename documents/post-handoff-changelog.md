@@ -8,6 +8,14 @@ Soul: [akay-soul.md](akay-soul.md) · standing facts: [project-context.md](proje
 
 Read this before `docs/handoff/STATUS.md`. The v0.9.0 handoff is the frozen baseline; this file is the current truth after that tag.
 
+## 2026-12-11 — Public UX follows the Video Funnel Dashboard
+
+Source: [Video Funnel Dashboard](https://app.notion.com/p/433a6c9140de81369de2c639261f5735) (11 Dec 2026, 83 latest signed-in drafts) and HQ v3. Plan: [ux-running-plan.md](ux-running-plan.md).
+
+Chart: Wedding Bells 3 editor / 8 details / 0 photos / 3 unpaid / **18 paid**. Anbil 5 details / **18 photos** / 5 unpaid / 9 paid. Totals Editor 3, Details/review **21**, Photos 19, Checkout unpaid **11**, Paid **29**. 43 never issued checkout. 11 of 40 issued did not capture.
+
+Wedding Bells converts because it has no Photos step. Original film is the unpaid default; Next and resume skip Photos. Review’s primary is always **Pay ₹** / **Create my video** (the confirm tick still gates the charge). Product CTA is **Fill in your details**. Share landings play the exact Reel. Homepage leads with invitation videos. ChungDoi / Instamart clones stay retired. Do not change prices off this snapshot. Do not guess the 11 unpaid Razorpay orders.
+
 ## 2026-10-30 — Homepage is ChungDoi clone
 
 - `/` is `src/ChungHome.tsx` + `src/chung-home.css`: pixel match of https://chungdoi.com/ (pink pills, Montserrat, coverflow, 3-step, FAQ, dark footer). Shop Instamart chrome stays on `/templates`. Pay copy stays Razorpay. Chat float is WhatsApp `916362260992`. No `/akay`.

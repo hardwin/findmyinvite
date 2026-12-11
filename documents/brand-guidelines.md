@@ -33,3 +33,5 @@ Hairlines instead of boxes. No glass, gradients, glow, icon grids, emoji, or ext
 ## Identity sheet
 
 The mascot / purple-gold board still governs the wordmark file. It does not colour the shop chrome.
+
+Public customer UX (2026-12-11) follows FindMyInvite HQ: Instagram exact-Reel product pages, not this desktop shop chrome. Keep these tokens only where leftover editorial shop surfaces remain.

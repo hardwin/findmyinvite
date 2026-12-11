@@ -41,7 +41,7 @@ import {VideoCheckout,VideoPromo} from './VideoCheckout';
 import {useCheckoutPurchase} from './BlackFridayOffer';
 import {checkoutVideo,applyVideoPromo,switchVideoPromoPlan,videoPurchase,paidPhotoPlan,photoQuote,type VideoPurchase,type PhotoPlan} from './checkout';
 import {FloatingPreview} from './FloatingPreview';
-import {VIDEO_FORM_VERSION,videoEditorForm,videoStepId,legacyVideoStep,activeVideoContent,activePending,videoRenderChanged} from '../../shared/video-editor-flow.mjs';
+import {VIDEO_FORM_VERSION,videoEditorForm,legacyVideoStep,activeVideoContent,activePending,videoRenderChanged,resolvedPhotoPlan,nextEditorStepIndex,resumeEditorStepId} from '../../shared/video-editor-flow.mjs';
 import './video-personalise.css';
 type SceneRules={duration:number;chapters:{id:string;label:string;loop:number[];show:number}[];visible:Record<string,boolean>;required:string[]};
 type VideoQuestion={path:string;label:string;type:string;required:boolean;maxLength:number;options?:string[];optionLabels?:Record<string,string>;scene?:string};
@@ -67,7 +67,7 @@ function VideoEditor(){
  const purchaseRevision=useRef(0);
  const [sceneFooter,setSceneFooter]=useState<HTMLDivElement|null>(null);
  const [oneClickApproved,setOneClickApproved]=useState(false);
- const [photoPlan,setPhotoPlan]=useState<PhotoPlan|null>(null),[photoError,setPhotoError]=useState('');
+ const [photoPlan,setPhotoPlan]=useState<PhotoPlan>('original'),[photoError,setPhotoError]=useState('');
  const [sceneUploadIssue,setSceneUploadIssue]=useState<{slot:string;message:string}|null>(null);
  const [uploadingSlot,setUploadingSlot]=useState('');
  const [cutoutIssues,setCutoutIssues]=useState<Record<string,string>>({}),[cutoutRetries,setCutoutRetries]=useState<Record<string,number>>({});
@@ -89,7 +89,7 @@ function VideoEditor(){
  const hasPhotoOptions=photoSlots.length>0&&!designerPlate;
  const legacyAccess=!!purchase?.unlocked&&!purchase.photoPlan;
  const paidPlan=paidPhotoPlan(purchase);
- const activePlan=paidPlan?(photoPlan==='original'?'original':paidPlan):(photoPlan??purchase?.photoPlan??(legacyAccess?'diy':null));
+ const activePlan=paidPlan?(photoPlan==='original'?'original':paidPlan):(legacyAccess?'diy':photoPlan);
  const personalPhotosEnabled=hasPhotoOptions&&(activePlan==='diy'||activePlan==='oneclick');
  const photoAccess=personalPhotosEnabled&&paidPlan===activePlan;
  const trackedEditor=useRef('');
@@ -114,12 +114,12 @@ function VideoEditor(){
  const canvas=useRef<HTMLCanvasElement>(null),renderer=useRef<any>(null),contentRef=useRef(activeContent),frameRef=useRef(frame),heading=useRef<HTMLHeadingElement>(null),loadedKey=useRef(''),[draftKey,setDraftKey]=useState(''),urls=useRef<string[]>([]),drawRevision=useRef(0);
  const storageKey='fmi-video-v2:'+templateId+':'+owner,staleJob=videoRenderChanged(jobContent,activeContent);
  useEffect(()=>{const auth=()=>setOwner(assistedOrder()?'assist:'+assistedOrder():readSession()?.user.id||'guest');window.addEventListener('fmi-auth-changed',auth);return()=>window.removeEventListener('fmi-auth-changed',auth);},[]);
- useEffect(()=>{if(!config||!draft.ready||!draft.id)return;const raw=draft.initial;setInvitationId(draft.id);setPurchase(null);setPhotoPromo('');setJob(null);setJobContent('');setPending({});if(raw?.step===2&&!raw.formStepId&&!raw.formVersion)photoSectionLink.current=true;setReferences(raw?.references||{});setPhotoPlan(Object.hasOwn(raw||{},'photoPlan')?raw.photoPlan:(raw?.charactersChoice==='original'&&raw?.personalPhotosEnabled===false?'original':null));setOneClickApproved(raw?.oneClickApproved===true);const checks=raw?.sceneChecks||{};setSceneChecks(checks);
+ useEffect(()=>{if(!config||!draft.ready||!draft.id)return;const raw=draft.initial;setInvitationId(draft.id);setPurchase(null);setPhotoPromo('');setJob(null);setJobContent('');setPending({});if(raw?.step===2&&!raw.formStepId&&!raw.formVersion)photoSectionLink.current=true;setReferences(raw?.references||{});setPhotoPlan(resolvedPhotoPlan(raw));setOneClickApproved(raw?.oneClickApproved===true);const checks=raw?.sceneChecks||{};setSceneChecks(checks);
   const firstMissing=photoSlots.findIndex(s=>!sceneChoiceReady(raw?.content?.photos?.[s.slot],checks[s.slot]));
   const savedSlot=raw?.sceneUploadSlot;
   setSceneIndex(Math.max(0,savedSlot&&photoSlots.some(s=>s.slot===savedSlot)?photoSlots.findIndex(s=>s.slot===savedSlot):firstMissing));
   setPhotoError('');setTouched(!!raw);setNotice(raw?.missingDetails?'Your previous details are unavailable here. Open the original device to sync them, or enter them again.':'');
-  try{let next:any=designerPlate&&raw?.content?normalizeVideoContent(raw.content,{templateId,masterVersion:selectedVersion}):raw?.content?{...structuredClone(VIDEO_DEFAULTS),...raw.content}:structuredClone(config.defaults);if(raw?.missingDetails)for(const q of VIDEO_FORM.steps.flatMap(s=>s.questions))next[q.path]='';if(definition?.lockedMusic)next.music=structuredClone(definition.lockedMusic);setContent(next as VideoPersonalization);setStep(VIDEO_FORM.steps.findIndex(s=>s.id===((new URLSearchParams(location.search).get('section')==='photos'||characterProfile&&raw?.photoWorkflow!==SCENE_UPLOAD_WORKFLOW&&raw?.personalPhotosEnabled&&raw?.formStepId==='review'&&!Object.keys(raw?.content?.photos||{}).length&&Object.keys(raw?.references||{}).length)?(photoSlots.length?'characters':'review'):videoStepId(raw||{},new URLSearchParams(location.search).get('step'),VIDEO_FORM.steps.map(s=>s.id)))));const j=draft.record?.job||raw?.job;if(j&&j.status!=='expired'&&j.status!=='failed'&&Date.parse(j.expiresAt)>Date.now()){setJob(j);setJobContent(raw?.jobContent||JSON.stringify(next));}
+  try{let next:any=designerPlate&&raw?.content?normalizeVideoContent(raw.content,{templateId,masterVersion:selectedVersion}):raw?.content?{...structuredClone(VIDEO_DEFAULTS),...raw.content}:structuredClone(config.defaults);if(raw?.missingDetails)for(const q of VIDEO_FORM.steps.flatMap(s=>s.questions))next[q.path]='';if(definition?.lockedMusic)next.music=structuredClone(definition.lockedMusic);setContent(next as VideoPersonalization);const params=new URLSearchParams(location.search);const forcePhotos=params.get('section')==='photos'||!!(characterProfile&&raw?.photoWorkflow!==SCENE_UPLOAD_WORKFLOW&&raw?.personalPhotosEnabled&&raw?.formStepId==='review'&&!Object.keys(raw?.content?.photos||{}).length&&Object.keys(raw?.references||{}).length);const resumeId=forcePhotos?(photoSlots.length?'characters':'review'):resumeEditorStepId(raw||{},params.get('step'),VIDEO_FORM.steps.map(s=>s.id),resolvedPhotoPlan(raw));setStep(VIDEO_FORM.steps.findIndex(s=>s.id===resumeId));const j=draft.record?.job||raw?.job;if(j&&j.status!=='expired'&&j.status!=='failed'&&Date.parse(j.expiresAt)>Date.now()){setJob(j);setJobContent(raw?.jobContent||JSON.stringify(next));}
    for(const [slot,value] of Object.entries(raw?.pending||{})){if(slot!=='__music'&&raw?.photoWorkflow!==SCENE_UPLOAD_WORKFLOW)continue;const p=value as any;setPending(current=>({...current,[slot]:{...p,url:'',originalUrl:''}}));}
   }catch{setError('Some saved details need attention. Your saved draft has been kept.');}
  },[draft.ready,draft.id,draft.owner,config]);
@@ -410,7 +410,7 @@ function VideoEditor(){
   }
   const next=controls[position+1];
   if(next){next.focus({preventScroll:true});next.scrollIntoView({block:'center'});return;}
-  if(validateFields(current.id))move(step+1);
+  if(validateFields(current.id))move(nextEditorStepIndex(VIDEO_FORM.steps,step,activePlan));
  }
  function focusField(target:EventTarget){if(!(target instanceof HTMLElement)||!target.id.startsWith('video-'))return;if(target.closest('.tf-field'))lastQuestion.current={step,id:target.id};const field=target.id.slice(6),map:Record<string,string>={blessing1:'opening',blessing2:'opening',invitationHeading:'invitation',greeting:'invitation',groom:'groom',groomTitle:'groom',groomLabel:'groom',bride:'bride',brideTitle:'bride',brideLabel:'bride',familyHeading:'family',groomParentsLabel:'family',groomFather:'family',groomMother:'family',brideParentsLabel:'family',brideFather:'family',brideMother:'family',ceremonyHeading:'ceremony',weddingDate:'ceremony',weddingTime:'ceremony',weddingEnd:'ceremony',venueHeading:'venue',church:'venue',address:'venue',receptionHeading:'reception',receptionDate:'reception',receptionTime:'reception',receptionEnd:'reception',receptionVenue:'reception',receptionAddress:'reception',hostHeading:'hosts',host1:'hosts',host2:'hosts',closing1:'closing',closing2:'closing',saveDateHeading:'closing'};const current=VIDEO_FORM.steps[step],question=current.questions.find(q=>q.path===field),sceneId=question?.scene||(current.scene&&question?current.scene:definition?.fieldScene?.[field]||map[field]);const s=master?.scenes.find(s=>s.id===sceneId);if(s){setPlaying(false);setFrame(s.reviewFrame||s.start+18);}}
  const unfinished=photoSlots.find(({slot})=>!pending[slot]?.id&&!sceneChoiceReady(content.photos[slot as keyof typeof content.photos],sceneChecks[slot]));
@@ -461,8 +461,12 @@ function VideoEditor(){
   else if(Object.keys(allErrors).length)action={label:'Check invitation details',reason:'Some required details need attention before you can create your video.',run:()=>{validateFields();}};
   else if(previewError&&videoRequiresLocalPreview(config?.master))action={label:'Retry preview',reason:'Load your invitation preview before creating the video.',run:retryPreview};
   else if(!config?.ready||(!previewReady&&videoRequiresLocalPreview(config.master)))action={label:config?.ready?'Loading preview…':'Video unavailable',reason:config?.ready?'Your invitation preview is loading.':'This invitation is still being prepared. Please try again later.',disabled:true,run:()=>{}};
-  else if(!checked)action={label:'Confirm details',reason:'Check the names, dates and spellings, then tick the confirmation above.',run:()=>{const c=document.getElementById('video-confirm');c?.scrollIntoView({block:'center'});c?.focus({preventScroll:true});}};
-  else action={label:(purchase?.unlocked||videoQuote(templateId).totalPaise===0)?(job?.status==='failed'?'Retry video':staleJob&&job?.status==='ready'?'Create updated video':'Create my video'):`Pay ₹${planPrice.amount/100}`,reason:videoQuote(templateId).totalPaise===0?'No payment required. Create your MP4 when you are ready.':purchase?.unlocked?'Your invitation is unlocked. Create your MP4 when you are ready.':'Pay once for this invitation, or apply your promo code above.',run:renderVideo};
+  else{
+   const unlocked=purchase?.unlocked||videoQuote(templateId).totalPaise===0;
+   const payLabel=unlocked?(job?.status==='failed'?'Retry video':staleJob&&job?.status==='ready'?'Create updated video':'Create my video'):`Pay ₹${planPrice.amount/100}`;
+   const payReason=unlocked?(videoQuote(templateId).totalPaise===0?'No payment required. Create your MP4 when you are ready.':'Your invitation is unlocked. Create your MP4 when you are ready.'):'Pay once for this invitation, or apply your promo code above.';
+   action=!checked?{label:payLabel,reason:'Tick that you checked the names and dates, then pay.',run:()=>{const c=document.getElementById('video-confirm');c?.scrollIntoView({block:'center'});c?.focus({preventScroll:true});}}:{label:payLabel,reason:payReason,run:renderVideo};
+  }
  }
  const progressMessage=inlineScene?'':busy?'Please wait…':current.id==='review'&&job&&['queued','running'].includes(job.status)?'Creating your video…':'';
  if(!definition||!config)return <main className="vp-page"><div className="vp-unavailable"><h1>{!definition||configError||draft.error?'Template unavailable':'Loading your invitation'}</h1><p role="status">{customerMessage(configError||draft.error,'Please wait while your invitation loads.')}</p>{(configError||draft.error)&&<button type="button" onClick={()=>draft.error?location.reload():setConfigAttempt(n=>n+1)}>Retry</button>} <a href="/templates?kind=video">Invitation videos</a>{owner==='guest'&&new URLSearchParams(location.search).has('draft')&&<p><button type="button" onClick={()=>setSignin(true)}>Sign in to open your saved invitation</button></p>}</div>{signin&&<AuthModal onClose={()=>setSignin(false)} returnTo={location.pathname+location.search}/>}</main>;

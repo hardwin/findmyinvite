@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {VIDEO_STEP_IDS,VIDEO_FORM_VERSION,videoEditorForm,videoStepId,legacyVideoStep,personalPhotosSelected,hasLegacyPhotos,selectedReferenceMode,activeVideoContent,activePending,videoRenderChanged} from '../shared/video-editor-flow.mjs';
+import {VIDEO_STEP_IDS,VIDEO_FORM_VERSION,videoEditorForm,videoStepId,legacyVideoStep,personalPhotosSelected,hasLegacyPhotos,selectedReferenceMode,activeVideoContent,activePending,videoRenderChanged,resolvedPhotoPlan,nextEditorStepIndex,resumeEditorStepId} from '../shared/video-editor-flow.mjs';
 import {TEMPLE_DEFAULTS,TEMPLE_FORM} from '../shared/temple-video.mjs';
 import {VIDEO_CATALOG} from '../shared/video-catalog.mjs';
 import {uploadScenes} from '../shared/scene-uploads.mjs';
@@ -41,6 +41,24 @@ test('every editable temple field belongs to its actual scene, with explicit lin
  const fields=scenes.flatMap(s=>s.questions.map(q=>q.path));
  assert.equal(new Set(fields).size,fields.length);
  assert.deepEqual(fields.slice().sort(),Object.keys(TEMPLE_DEFAULTS).filter(k=>!['photos','music'].includes(k)).sort());
+});
+test('unpaid drafts keep the original film unless a photo plan or personal photos already exist',()=>{
+ assert.equal(resolvedPhotoPlan({}),'original');
+ assert.equal(resolvedPhotoPlan({photoPlan:null,personalPhotosEnabled:false}),'original');
+ assert.equal(resolvedPhotoPlan({photoPlan:'oneclick'}),'oneclick');
+ assert.equal(resolvedPhotoPlan({personalPhotosEnabled:true,references:{bride:{id:'a'}}}),'diy');
+ assert.equal(resolvedPhotoPlan({photoPlan:'original'},{unlocked:true,photoPlan:'diy'}),'original');
+ assert.equal(resolvedPhotoPlan({}, {unlocked:true,photoPlan:'oneclick'}),'oneclick');
+ assert.equal(resolvedPhotoPlan({}, {unlocked:true,photoPlan:null}),'diy');
+ const steps=[{id:'groom'},{id:'characters'},{id:'review'}];
+ assert.equal(nextEditorStepIndex(steps,0,'original'),2);
+ assert.equal(nextEditorStepIndex(steps,0,'diy'),1);
+ assert.equal(nextEditorStepIndex(steps,2,'original'),2);
+ const ids=steps.map(s=>s.id);
+ assert.equal(resumeEditorStepId({formStepId:'characters'},null,ids,'original'),'review');
+ assert.equal(resumeEditorStepId({formStepId:'characters'},null,ids,'diy'),'characters');
+ assert.equal(resumeEditorStepId({formStepId:'groom'},null,ids,'original'),'groom');
+ assert.equal(resumeEditorStepId({formStepId:'characters'},'characters',ids,'original'),'characters');
 });
 test('existing personal work is retained, explicit off wins, and references use one selected source',()=>{
  assert.equal(personalPhotosSelected({}),false);

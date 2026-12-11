@@ -64,7 +64,7 @@ try{
   page.waitForResponse(r=>r.url().includes('/api/owner')&&r.request().postDataJSON().type==='preview'),
   page.getByRole('button',{name:'Play preview for Wedding Bells'}).click()
  ]);
- await page.getByRole('link',{name:'Use Template: Wedding Bells'}).click();
+ await page.getByRole('link',{name:'Fill in details: Wedding Bells'}).click();
  await page.waitForSelector('.vp-editor-shell');
  await page.getByRole('navigation',{name:'Personalization steps'}).getByRole('button',{name:/review/i}).click();
  await page.locator('#video-confirm').check();

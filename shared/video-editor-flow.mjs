@@ -34,6 +34,28 @@ export function personalPhotosSelected(payload={}){
  if(typeof payload.personalPhotosEnabled==='boolean')return payload.personalPhotosEnabled;
  return Object.keys(payload.content?.photos||{}).length>0||Object.keys(payload.references||{}).length>0||Object.keys(payload.pending||{}).some(k=>k!=='__music');
 }
+const PHOTO_PLANS=['original','diy','oneclick'];
+/** Original film is the default. Photo upgrades stay optional and never block Pay. */
+export function resolvedPhotoPlan(payload={},purchase=null){
+ const saved=payload?.photoPlan;
+ if(PHOTO_PLANS.includes(saved))return saved;
+ if(purchase?.unlocked&&!purchase.photoPlan)return 'diy';
+ const paid=purchase?.unlocked?purchase.photoPlan:null;
+ if(PHOTO_PLANS.includes(paid))return paid;
+ if(payload?.personalPhotosEnabled===true||personalPhotosSelected(payload))return 'diy';
+ return 'original';
+}
+export function nextEditorStepIndex(steps,from,plan){
+ let i=from+1;
+ while(steps[i]?.id==='characters'&&plan==='original')i++;
+ return i<steps.length?i:from;
+}
+/** Original film never resumes on Photos. An explicit ?step= or ?section= still can. */
+export function resumeEditorStepId(payload={},requested=null,stepIds=VIDEO_STEP_IDS,plan=null){
+ const id=videoStepId(payload,requested,stepIds);
+ if(plan==='original'&&id==='characters'&&!requested&&stepIds.includes('review'))return 'review';
+ return id;
+}
 export const hasLegacyPhotos=payload=>Object.values(payload.content?.photos||{}).some(p=>['frame','cutout'].includes(p?.mode))||Object.keys(payload.pending||{}).some(k=>k!=='__music');
 export function selectedReferenceMode(payload={}){return payload.photoReferenceMode==='couple'?'couple':payload.photoReferenceMode==='separate'?'separate':payload.references?.couple&&!payload.references?.groom&&!payload.references?.bride?'couple':'separate';}
 export function activeVideoContent(content,enabled,originalSlots=[]){

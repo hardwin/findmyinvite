@@ -17,14 +17,14 @@ import {trackProduct} from '../product-analytics';
 type PlaybackFeedback='none'|'buffering'|'retry'|'paused';
 const mobileViewport='(max-width: 640px), (max-height: 640px) and (pointer: coarse)';
 
-export function VideoCard({entry,showDetails=true,preview=entry.preview}:{entry:VideoEntry;showDetails?:boolean;preview?:string}){
+export function VideoCard({entry,showDetails=true,preview=entry.preview,autoStart=false}:{entry:VideoEntry;showDetails?:boolean;preview?:string;autoStart?:boolean}){
  const videoRef=useRef<HTMLVideoElement>(null),box=useRef<HTMLElement>(null);
  const [activeSrc,setActiveSrc]=useState<string|null>(null),[failed,setFailed]=useState(false),[ready,setReady]=useState(false);
  const [feedback,setFeedback]=useState<PlaybackFeedback>('none');
  const progress=useRef({position:0,at:0}),playAttempt=useRef(0);
  const startupHold=useRef(false);
  const muted=usePreviewMuted(),audioRef=useRef<HTMLAudioElement>(null);
- const reportedPlayback=useRef(false);
+ const reportedPlayback=useRef(false),autoStarted=useRef(false);
  const attachVideo=useCallback((node:HTMLVideoElement|null)=>{
   const old=videoRef.current;videoRef.current=node;
   if(old&&old!==node){old.pause();old.removeAttribute('src');old.load();}
@@ -94,6 +94,7 @@ export function VideoCard({entry,showDetails=true,preview=entry.preview}:{entry:
   flushSync(()=>setActiveSrc(preview));
   playVideo(false,preview===entry.mobilePreview);
  }
+ useEffect(()=>{if(!autoStart||autoStarted.current)return;autoStarted.current=true;startPreview();},[autoStart]);
  function playing(){
   setReady(true);
   if(!reportedPlayback.current){reportedPlayback.current=true;trackProduct('preview',entry.id);}
