@@ -5,9 +5,9 @@ const question=(path,label,maxLength=32,required=true,type='text')=>({path,label
 const notes={
  opening:'You can change every line in the video, including the titles.',
  announcement:'Try “Engaged” or write your own announcement.',
- date:'The time is optional. Leave it empty and the card shows only the date.',
+ date:'Type a date, a time, or any words you want. Leave the time empty and that line stays off the card.',
  venue:'Edit both lines of the title, or clear the first line to use just the main title.',
- reception:'You can rename “Reception” to “Dinner”, “Afterparty” or any title you like.'
+ reception:'You can rename “Reception”, and the date and time lines can be any words you like.'
 };
 const step=(id,title,...questions)=>({id,title,scene:id,note:notes[id],questions});
 const form={version:1,title:'Personalise Under the Orange Tree',steps:[
@@ -15,11 +15,11 @@ const form={version:1,title:'Personalise Under the Orange Tree',steps:[
  step('announcement','Announcement',question('announcement','Announcement text',22)),
  step('bride','Bride',question('brideLabel','Bride’s title',16,false),question('bride','Bride’s name')),
  step('groom','Groom',question('groomLabel','Groom’s title',16,false),question('groom','Groom’s name')),
- step('date','Save the date',question('dateHeading','First line',22),question('dateTitle','Second line',16),question('weddingDate','Event date',10,true,'date'),question('weddingTime','Event time (optional)',5,false,'time')),
+ step('date','Save the date',question('dateHeading','First line',22),question('dateTitle','Second line',16),question('weddingDate','Date or your own words'),question('weddingTime','Time or your own words (optional)',32,false)),
  step('venue','Venue',question('venueIntro','Title first line (optional)',12,false),question('venueHeading','Main title',20),
   question('church','Venue name',48),question('address','Location',48,false)),
  step('reception','Reception',question('receptionIntro','Title first line (optional)',12,false),question('receptionHeading','Main title',22),
-  question('receptionDate','Event date',10,true,'date'),question('receptionTime','Start time',5,true,'time'),
+  question('receptionDate','Date or your own words'),question('receptionTime','Time or your own words'),
   question('receptionVenue','Venue name',42),question('receptionAddress','Location',42,false)),
  step('closing','Closing',question('closing1','First line',28),question('closing2','Second line',36,false)),
  {id:'review',title:'Review & download',scene:'opening',questions:[]}
@@ -38,16 +38,21 @@ export const orangeTreeDefinition={
  example:{...defaults,bride:'Anna',groom:'Alex',weddingDate:'2026-10-20',weddingTime:'10:00',church:'St. Mary’s Church',address:'Kottayam, Kerala',
   receptionDate:'2026-10-20',receptionTime:'18:00',receptionVenue:'Orchid Garden Hall,',receptionAddress:'Kottayam'}
 };
+const realDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&new Date(value+'T12:00:00Z').toISOString().slice(0,10)===value;
+const realTime=value=>/^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+const dotted=value=>!value?'':realDate(value)?value.split('-').reverse().join('.'):value;
+const longDate=value=>!value?'':realDate(value)?new Intl.DateTimeFormat('en-GB',{dateStyle:'long',timeZone:'UTC'}).format(new Date(value+'T12:00:00Z')):value;
 const clock=value=>{
- const [hours,minutes]=value?.split(':')||[];
- return value?`${Number(hours)%12||12}:${minutes} ${Number(hours)<12?'AM':'PM'}`:'';
+ if(!value||!realTime(value))return value||'';
+ const [hours,minutes]=value.split(':');
+ return `${Number(hours)%12||12}:${minutes} ${Number(hours)<12?'AM':'PM'}`;
 };
 export function orangeTreeText(content){
  const {weddingDate,weddingTime,receptionDate,receptionTime}=content;
  return {...content,
-  weddingDate:weddingDate?weddingDate.split('-').reverse().join('.'):'',
+  weddingDate:dotted(weddingDate),
   weddingTime:clock(weddingTime),
-  receptionDate:receptionDate?new Intl.DateTimeFormat('en-GB',{dateStyle:'long',timeZone:'UTC'}).format(new Date(receptionDate+'T12:00:00Z')):'',
+  receptionDate:longDate(receptionDate),
   receptionTime:clock(receptionTime)
  };
 }

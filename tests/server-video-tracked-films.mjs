@@ -120,16 +120,21 @@ test('the orange grove takes all personal details from the form and formats each
  const {id,defaults,example}=orangeTreeDefinition;
  const options={templateId:id,complete:true};
  for(const field of ['bride','groom','church','address','receptionVenue','receptionAddress','receptionTime','weddingDate','weddingTime','receptionDate'])assert.equal(orangeTreeText(defaults)[field],'');
- const time=orangeTreeDefinition.form.steps.find(s=>s.id==='date').questions.find(q=>q.path==='weddingTime');
- assert.equal(time.required,false);assert.equal(time.type,'time');assert.match(time.label,/optional/i);
+ const lines=orangeTreeDefinition.form.steps.flatMap(s=>s.questions);
+ const time=lines.find(q=>q.path==='weddingTime');
+ assert.equal(time.required,false);assert.equal(time.type,'text');assert.match(time.label,/optional/i);
+ for(const path of ['weddingDate','receptionDate','receptionTime'])assert.equal(lines.find(q=>q.path===path).type,'text',path);
  const edit=normalizeVideoContent({...example,bride:'Emilia',groom:'Stephen',weddingDate:'2028-02-29',weddingTime:'',receptionDate:'2028-03-01',receptionTime:'00:05',address:''},options);
  const result=orangeTreeText(edit);
  assert.equal(result.bride,'Emilia');assert.equal(result.groom,'Stephen');
  assert.equal(result.address,'');assert.equal(result.weddingDate,'29.02.2028');assert.equal(result.weddingTime,'');
  assert.equal(orangeTreeText(normalizeVideoContent({...example,weddingTime:'18:30'},options)).weddingTime,'6:30 PM');
  assert.equal(result.receptionDate,'1 March 2028');assert.equal(result.receptionTime,'12:05 AM');
- assert.throws(()=>normalizeVideoContent({...edit,weddingTime:'25:00'},options),/valid time/);
- assert.throws(()=>normalizeVideoContent({...edit,weddingDate:'2027-02-29'},options),/valid date/);
+ const words=orangeTreeText(normalizeVideoContent({...example,weddingDate:'Together',weddingTime:'At dusk',receptionDate:'Dinner follows',receptionTime:'onwards'},options));
+ assert.equal(words.weddingDate,'Together');assert.equal(words.weddingTime,'At dusk');
+ assert.equal(words.receptionDate,'Dinner follows');assert.equal(words.receptionTime,'onwards');
+ assert.equal(orangeTreeText(normalizeVideoContent({...edit,weddingDate:'2027-02-29',weddingTime:'25:00'},options)).weddingDate,'2027-02-29');
+ assert.equal(orangeTreeText(normalizeVideoContent({...edit,weddingTime:'25:00'},options)).weddingTime,'25:00');
  assert.throws(()=>normalizeVideoContent({...edit,groom:''},options),/groom/);
 });
 test('write-on keys are absolute and scale to the actual ink of the replacement text',()=>{
