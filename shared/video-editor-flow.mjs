@@ -50,7 +50,8 @@ export function nextEditorStepIndex(steps,from,plan){
  while(steps[i]?.id==='characters'&&plan==='original')i++;
  return i<steps.length?i:from;
 }
-/** Original film never resumes on Photos. An explicit ?step= or ?section= still can. */
+/** Original film never resumes on Photos. An explicit ?step= or ?section= still can.
+ @param {any} payload @param {string|null} requested @param {string[]} stepIds @param {string|null} plan @returns {string} */
 export function resumeEditorStepId(payload={},requested=null,stepIds=VIDEO_STEP_IDS,plan=null){
  const id=videoStepId(payload,requested,stepIds);
  if(plan==='original'&&id==='characters'&&!requested&&stepIds.includes('review'))return 'review';
