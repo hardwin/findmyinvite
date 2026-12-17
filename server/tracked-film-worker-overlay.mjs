@@ -1,3 +1,5 @@
+import {posix} from 'node:path';
+import {parse} from 'es-module-lexer/js';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {trackedFilm} from '../shared/tracked-films.mjs';
@@ -6,19 +8,6 @@ const SANDBOX_ROOT='/vercel/sandbox/';
 const CHUNK_BYTES=4*1048576;
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 
-export const TRACKED_FILM_OVERLAY_CODE=[
- {sandbox:'shared/video-personalization.mjs'},
- {sandbox:'shared/music-seeds.json'},
- {sandbox:'shared/tracked-films.mjs'},
- {sandbox:'shared/under-the-orange-tree-video.mjs'},
- {sandbox:'shared/temple-film-video.mjs'},
- {sandbox:'shared/music-selection.mjs'},
- {sandbox:'shared/anbil-avan-video.mjs'},
- {sandbox:'shared/lotus-courtyard-video.mjs'},
- {sandbox:'shared/were-next-video.mjs'},
- {sandbox:'shared/video-catalog.mjs'},
- {sandbox:'scripts/render-tracked-video.mjs'}
-];
 export const TRACKED_FILM_OVERLAY_BROWSER=[
  {sandbox:'dist/video-render.html',path:'/assets/video-workers/tracked-film/index.html'},
  {sandbox:'dist/tracked-film-render.js',path:'/assets/video-workers/tracked-film/render.js'}
@@ -33,26 +22,27 @@ export function trackedFilmAssetOrigin(env=process.env){
  const host=env.VIDEO_ASSET_ORIGIN||(env.VERCEL_ENV==='production'?prod:env.VERCEL_URL?'https://'+env.VERCEL_URL:prod);
  return String(host).replace(/\/$/,'');
 }
-// Direct readFile(new URL(...)) literals keep every overlaid module inside the
-// personalise serverless bundle (including scripts/render-tracked-video.mjs).
+// The snapshot supplies render-personalized-video and the native dependencies.
+// Follow the renderer's shared imports, including catalog entries added after
+// the snapshot was built. Only copy code reachable from the renderer.
 async function readCode(){
- const entries=[
-  ['shared/video-personalization.mjs',readFile(new URL('../shared/video-personalization.mjs',import.meta.url))],
-  ['shared/music-seeds.json',readFile(new URL('../shared/music-seeds.json',import.meta.url))],
-  ['shared/tracked-films.mjs',readFile(new URL('../shared/tracked-films.mjs',import.meta.url))],
-  ['shared/under-the-orange-tree-video.mjs',readFile(new URL('../shared/under-the-orange-tree-video.mjs',import.meta.url))],
-  ['shared/temple-film-video.mjs',readFile(new URL('../shared/temple-film-video.mjs',import.meta.url))],
-  ['shared/music-selection.mjs',readFile(new URL('../shared/music-selection.mjs',import.meta.url))],
-  ['shared/anbil-avan-video.mjs',readFile(new URL('../shared/anbil-avan-video.mjs',import.meta.url))],
-  ['shared/lotus-courtyard-video.mjs',readFile(new URL('../shared/lotus-courtyard-video.mjs',import.meta.url))],
-  ['shared/were-next-video.mjs',readFile(new URL('../shared/were-next-video.mjs',import.meta.url))],
-  ['shared/video-catalog.mjs',readFile(new URL('../shared/video-catalog.mjs',import.meta.url))],
-  ['scripts/render-tracked-video.mjs',readFile(new URL('../scripts/render-tracked-video.mjs',import.meta.url))]
- ];
- return Promise.all(entries.map(async([sandbox,pending])=>{
-  try{return {path:SANDBOX_ROOT+sandbox,content:await pending};}
-  catch{throw Error('The tracked film renderer is missing '+sandbox+'.');}
- }));
+ const renderer='scripts/render-tracked-video.mjs';
+ const pending=new Set([renderer]);
+ const files=[];
+ for(const path of pending){
+  const content=path===renderer
+   ?await readFile(new URL('../scripts/render-tracked-video.mjs',import.meta.url))
+   :await readFile(new URL('../shared/'+path.slice('shared/'.length),import.meta.url));
+  files.push({path:SANDBOX_ROOT+path,content});
+  if(path.endsWith('.json'))continue;
+  const [imports]=parse(content.toString(),path);
+  for(const {n:specifier} of imports){
+   if(!specifier?.startsWith('.'))continue;
+   const dependency=posix.join(posix.dirname(path),specifier);
+   if(dependency.startsWith('shared/'))pending.add(dependency);
+  }
+ }
+ return files;
 }
 async function fetchAsset(origin,file,fetchImpl){
  const response=await fetchImpl(origin+file.path);
@@ -97,6 +87,11 @@ export async function stageTrackedFilmWorker(box,job,{env=process.env,fetchImpl=
  const written=[];
  const code=await readCode();
  await writeSmallBatches(box,code);
+ // Fail during launch so the queue releases the owner's lease on import errors.
+ const check=await box.runCommand({cmd:'node',args:['--input-type=module','-e',
+  "await import('./scripts/render-tracked-video.mjs'); await import('./server/video-personalise.mjs');"
+ ],cwd:'/vercel/sandbox'});
+ if(check.exitCode!==0)throw Error('The tracked film renderer could not load its modules.');
  written.push(...code.map(f=>f.path));
  const origin=trackedFilmAssetOrigin(env);
  const small=[];let smallBytes=0;
