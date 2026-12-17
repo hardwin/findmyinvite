@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {appendFile,copyFile,cp,mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
+import {execFileSync} from 'node:child_process';
+import {join,posix} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import {trackedFilmEdits} from './fixtures/tracked-film-edits.mjs';
 import {TRACKED_FILMS,layerVisibility} from '../shared/tracked-films.mjs';
@@ -15,7 +18,7 @@ import {usesOriginalOrangeTreeAudio,usesOriginalTempleFilmAudio,usesOriginalTrac
 import {catalogPreviewPlayback} from '../shared/catalog-preview-playback.mjs';
 import {orangeTreeDefinition,orangeTreeText,ORANGE_TREE_ID,ORANGE_TREE_MUSIC,ORANGE_TREE_MUSIC_ID} from '../shared/under-the-orange-tree-video.mjs';
 import {templeFilmDefinition,templeFilmText,TEMPLE_FILM_ID,TEMPLE_FILM_MUSIC,TEMPLE_FILM_MUSIC_ID} from '../shared/temple-film-video.mjs';
-import {trackedFilmNeedsOverlay,trackedFilmOverlayAssets,TRACKED_FILM_OVERLAY_CODE,TRACKED_FILM_OVERLAY_BROWSER,stageTrackedFilmWorker,trackedFilmAssetOrigin} from '../server/tracked-film-worker-overlay.mjs';
+import {trackedFilmNeedsOverlay,trackedFilmOverlayAssets,TRACKED_FILM_OVERLAY_BROWSER,stageTrackedFilmWorker,trackedFilmAssetOrigin} from '../server/tracked-film-worker-overlay.mjs';
 
 const read=path=>readFile(new URL('../public'+path,import.meta.url));
 for(const {definition,format,current,revisions,staged} of TRACKED_FILMS){
@@ -155,10 +158,6 @@ test('the orange grove copies its plate and compositor into the Wedding Bells wo
  assert.ok(assets.some(a=>a.path.endsWith('/plate-v1.mp4')));
  assert.ok(assets.some(a=>a.path.endsWith('/surfaces-v1.json')));
  assert.ok(assets.some(a=>a.sandbox==='dist/video-render.html'));
- assert.ok(TRACKED_FILM_OVERLAY_CODE.some(f=>f.sandbox==='shared/video-personalization.mjs'));
- assert.ok(TRACKED_FILM_OVERLAY_CODE.some(f=>f.sandbox==='shared/music-seeds.json'));
- assert.ok(TRACKED_FILM_OVERLAY_CODE.some(f=>f.sandbox==='shared/tracked-films.mjs'));
- assert.ok(TRACKED_FILM_OVERLAY_CODE.some(f=>f.sandbox==='scripts/render-tracked-video.mjs'));
  assert.ok(TRACKED_FILM_OVERLAY_BROWSER.some(f=>f.path.endsWith('/render.js')));
  assert.equal(trackedFilmAssetOrigin({}),'https://findmyinvite.com');
  assert.equal(trackedFilmAssetOrigin({VERCEL_ENV:'production',VERCEL_URL:'preview-123.vercel.app',VERCEL_PROJECT_PRODUCTION_URL:'findmyinvite.com'}),'https://findmyinvite.com');
@@ -188,10 +187,14 @@ test('the orange grove copies its plate and compositor into the Wedding Bells wo
  assert.ok(paths.includes('/vercel/sandbox/dist/tracked-film-render.js'));
  assert.ok(paths.includes('/vercel/sandbox/public/assets/video-masters/under-the-orange-tree-v1/plate-v1.mp4'));
  assert.equal(directLargeRejected,true);
- assert.equal(commands.length,1);
+ assert.equal(commands.length,2);
+ assert.equal(commands[0].cmd,'node');
+ assert.equal(commands[1].cmd,'sh');
+ assert.ok(paths.includes('/vercel/sandbox/shared/tracked-films.mjs'));
+ assert.ok(paths.includes('/vercel/sandbox/scripts/render-tracked-video.mjs'));
  assert.ok(written.some(p=>p.endsWith('/plate-v1.mp4.part.000')));
  const urls=[];
- await assert.rejects(stageTrackedFilmWorker({writeFiles:async()=>{}},{master},{fetchImpl:async url=>{urls.push(url);return {ok:false,status:404};}}),/could not be copied/);
+ await assert.rejects(stageTrackedFilmWorker({writeFiles:async()=>{},runCommand:async()=>({exitCode:0})},{master},{fetchImpl:async url=>{urls.push(url);return {ok:false,status:404};}}),/could not be copied/);
  assert.ok(urls.some(url=>url.endsWith('/plate-v1.mp4')));
  const bells=[];
  assert.deepEqual(await stageTrackedFilmWorker({writeFiles:async files=>bells.push(...files)},{master:await loadVideoMaster('wedding-bells-v1')}),[]);
@@ -248,10 +251,65 @@ test('Temple shares Christmas pricing, locks its original soundtrack, and stages
  const assets=trackedFilmOverlayAssets(master);
  assert.ok(assets.some(a=>a.path.endsWith('/temple-film-v1/plate-v1.mp4')));
  assert.ok(assets.some(a=>a.path.endsWith('/temple-film-v1/surfaces-v1.json')));
- assert.ok(TRACKED_FILM_OVERLAY_CODE.some(f=>f.sandbox==='shared/temple-film-video.mjs'));
  const formatted=templeFilmText(normalizeVideoContent({...templeFilmDefinition.example,weddingDate:'2027-02-01',weddingTime:'07:15',receptionDate:'2027-02-02',receptionTime:'19:45'},{templateId:TEMPLE_FILM_ID,complete:true}));
  assert.equal(formatted.weddingDate,'1st February 2027');
  assert.equal(formatted.weddingTime,'7:15 a.m.');
  assert.equal(formatted.receptionDate,'2nd February 2027');
  assert.equal(formatted.receptionTime,'7:45 p.m. onwards');
+});
+
+test('tracked exports load new catalog dependencies in a clean worker before downloading assets',async t=>{
+ const root=await mkdtemp('work/tracked-worker-');
+ t.after(()=>rm(root,{recursive:true,force:true}));
+ const source=join(root,'deployment'),worker=join(root,'worker');
+ const {functions}=JSON.parse(await readFile('vercel.json','utf8'));
+ const pattern=functions['api/video-personalise.mjs'].includeFiles;
+ for(const dir of [source,worker]){
+  await mkdir(join(dir,'server'),{recursive:true});
+  await mkdir(join(dir,'scripts'));
+ }
+ await cp('shared',join(source,'shared'),{recursive:true});
+ await copyFile('server/tracked-film-worker-overlay.mjs',join(source,'server/tracked-film-worker-overlay.mjs'));
+ await copyFile('scripts/render-tracked-video.mjs',join(source,'scripts/render-tracked-video.mjs'));
+ await appendFile(join(source,"shared/video-catalog.mjs"),"\nimport './new-design-video.mjs';\n");
+ await writeFile(join(source,'shared/new-design-video.mjs'),"export {label} from './new-label.mjs';");
+ await writeFile(join(source,'shared/new-label.mjs'),"export const label='Example';");
+ // Supply the two entry points already present in the base snapshot.
+ await copyFile('scripts/render-personalized-video.mjs',join(worker,'scripts/render-personalized-video.mjs'));
+ await writeFile(join(worker,'server/video-personalise.mjs'),`export * from '${pathToFileURL('server/video-personalise.mjs')}';`);
+ const {stageTrackedFilmWorker:stage}=await import(pathToFileURL(join(source,'server/tracked-film-worker-overlay.mjs')));
+ const box={
+  async writeFiles(files){
+   for(const file of files){
+    const path=file.path.slice('/vercel/sandbox/'.length);
+    if(path.startsWith('public/')||path.startsWith('dist/'))continue;
+    assert.ok(posix.matchesGlob(path,pattern),path+' must ship with the API');
+    await mkdir(join(worker,posix.dirname(path)),{recursive:true});
+    await writeFile(join(worker,path),file.content);
+   }
+  },
+  async runCommand({cmd,args}){
+   assert.equal(cmd,'node');
+   execFileSync(process.execPath,args,{cwd:worker});
+   return {exitCode:0};
+  }
+ };
+ for(const {definition} of TRACKED_FILMS){
+  const master=await loadVideoMaster(definition.id);
+  if(!trackedFilmNeedsOverlay(master))continue;
+  const paths=await stage(box,{master},{fetchImpl:async url=>{
+   const path=new URL(url).pathname;
+   return {ok:true,arrayBuffer:async()=>path.startsWith('/assets/video-workers/')?Buffer.from('browser'):read(path)};
+  }});
+  assert.ok(paths.includes('/vercel/sandbox/shared/new-label.mjs'));
+  assert.ok(paths.includes('/vercel/sandbox/shared/temple-film-video.mjs'));
+  const module=await import(pathToFileURL(join(worker,'shared/video-personalization.mjs')));
+  assert.equal(module.videoDefinition(master.id).id,master.id);
+ }
+});
+
+test('failed worker imports reject launch before asset transfer',async()=>{
+ const master=await loadVideoMaster(TEMPLE_FILM_ID);
+ const box={writeFiles:async()=>{},runCommand:async()=>({exitCode:1})};
+ await assert.rejects(stageTrackedFilmWorker(box,{master},{fetchImpl:()=>assert.fail()}),/could not load its modules/);
 });
