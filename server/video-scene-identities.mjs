@@ -8,6 +8,7 @@ export const ONE_CLICK_REVISION='role-hair-bindi-v1';
 export function oneClickScenePrompt(definition,slot,refs){
  const scene=sceneCreativeBrief(definition,{slot});
  if(!refs.length)throw new HttpError(409,'This scene needs a configured character role.');
+ if(scene.prompts?.oneclick)return scene.prompts.oneclick;
  return [
   `Create the “${scene.label||slot}” scene for ${definition.name}. Picture 1 is the studio guide. Replace every studio person. Match its visual medium, lighting, pose, clothing, composition and crop.`,
   ...refs.map(({role},i)=>`Picture ${i+2} supplies the real ${role}'s identity. Preserve the facial proportions in the identity portrait. Draw this person once, in the ${role}'s position in Picture 1.`),

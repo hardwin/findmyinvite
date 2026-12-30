@@ -1,4 +1,5 @@
 // Run against a production build with BROWSER_PATH pointing to an H.264/AAC-capable Chrome.
+import {PUBLIC_VIDEO_IDS} from '../shared/video-visibility.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {chromium,webkit,devices} from 'playwright-core';
@@ -9,7 +10,7 @@ const catalog=await videoPublicCatalog({
  env:{VIDEO_PERSONALISE_ENABLED:'1'},identify:async rows=>rows,
  musicLoader:async()=>({tracks:[{id:'wedding-bells-original'}],assignments:[]}),
 });
-assert.equal(catalog.templates.filter(t=>!t.previewOnly).length,6);
+assert.deepEqual(catalog.templates.filter(t=>!t.previewOnly).map(t=>t.id),PUBLIC_VIDEO_IDS);
 const wedding=catalog.templates[0];
 const weddingBytes=await readFile('dist'+wedding.mobilePreview);
 let interrupt=false,restored=false;

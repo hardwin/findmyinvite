@@ -1,3 +1,4 @@
+import {excludePrivateVideoMasters} from './scripts/private-video-build.mjs';
 import {readFile,writeFile,rm} from 'node:fs/promises';
 import {gunzipSync} from 'node:zlib';
 import {fileURLToPath,URL as NodeURL} from 'node:url';
@@ -27,7 +28,7 @@ function assemblyQuietWatch(){
 }
 
 const config={
- plugins:[previewEntry(),react(),tailwindcss(),...apiPlugins,assemblyQuietWatch()],
+ plugins:[excludePrivateVideoMasters(),previewEntry(),react(),tailwindcss(),...apiPlugins,assemblyQuietWatch()],
  configFile:false,
  base:'/',
  appType:'spa',

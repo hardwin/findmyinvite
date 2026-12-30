@@ -165,8 +165,9 @@ test('every editable template uses the same isolated role sheets, scene-specific
   for(const [i,job] of [...jobs].entries()){
    const media=records.get('media/'+job.hook.get('id')+'.json'),role=media.characterSheet.role;
    assert.equal(media.characterSheet.source,draft.payload.references[role].id);
-   assert.equal(job.input.input_images.length,1);
-   const photo=await sharp(Buffer.from(job.input.input_images[0].split(',')[1],'base64')).metadata();
+   const images=job.input.image_input??job.input.input_images;
+   assert.equal(images.length,1);
+   const photo=await sharp(Buffer.from(images[0].split(',')[1],'base64')).metadata();
    assert.deepEqual([photo.width,photo.height],[30,90]);
    output=await sharp({create:{width:64,height:64,channels:4,background:'transparent'}}).composite([{input:await sharp({create:{width:32,height:32,channels:3,background:i?'blue':'red'}}).png().toBuffer()}]).png().toBuffer();
    await finishSceneCallback(store,media.id,job.hook.get('attempt'),job.id,provider);
@@ -176,9 +177,12 @@ test('every editable template uses the same isolated role sheets, scene-specific
   assert.equal(jobs.length,roles.length+slots.length,definition.id);
   for(const job of jobs.slice(roles.length)){
    const scene=batch.scenes.find(s=>s.id===job.hook.get('id')),slot=slots.find(s=>s.slot===scene.slot);
-   const sample=await readFile('public'+scene.sample),inputs=job.input.input_images.map(url=>Buffer.from(url.split(',')[1],'base64'));
+   const sample=await readFile('public'+scene.sample),inputs=(job.input.image_input??job.input.input_images).map(url=>Buffer.from(url.split(',')[1],'base64'));
    assert.deepEqual(inputs,[sample,...sceneRoles(definition,slot).map(r=>sheetBytes.get(r))],definition.id+'/'+slot.slot);
-   for(const prompt of [scene.prompt,job.input.prompt]){
+   if(slot.prompts){
+    assert.equal(scene.prompt,slot.prompts.diy);
+    assert.equal(job.input.prompt,slot.prompts.oneclick);
+   }else for(const prompt of [scene.prompt,job.input.prompt]){
     assert.equal(prompt.includes('Change her hair only'),sceneRoles(definition,slot).includes('bride'));
     if(sceneRoles(definition,slot).includes('bride'))assert.match(prompt,/If the studio bride wears a braid, bun or another arranged style, reproduce that style/);
     assert.match(prompt,/forehead without a bindi/);

@@ -6,6 +6,7 @@ import {theeramTemplate} from '../shared/theeram-template.mjs';
 import {thiruvarulTemplate} from '../shared/thiruvarul-template.mjs';
 import {payanamTemplate} from '../shared/kalyana-payanam-template.mjs';
 import {cinorevDesigns} from '../shared/cinorev-templates.mjs';
+import {TRACKED_FILMS} from '../shared/tracked-films.mjs';
 import {VIDEO_CATALOG} from '../shared/video-catalog.mjs';
 import {discoveryTaxonomy,videoDiscoveryTaxonomy,discoveryMetadata,discoveryHref,matchesDiscoverySearch,matchesVideoSearch,filterVideoCatalog} from '../shared/discovery-taxonomy.mjs';
 import {browseCategories} from '../shared/discovery-categories.mjs';
@@ -109,7 +110,7 @@ test('homepage categories preserve format and occasion, including empty collecti
  const videoIds=query=>ids(VIDEO_CATALOG.filter(t=>matchesVideoSearch(t,query)));
  assert.deepEqual(videoIds('Birthday'),['film-ilavarasi-v1','film-rajakumaran-v1','film-rajakumari-v1']);
  assert.deepEqual(videoIds('Housewarming'),['film-velicham-v1']);
- assert.deepEqual(videoIds('Engagement'),['film-walk-v1']);
+ assert.deepEqual(videoIds('Engagement'),['film-engagement-v1','film-walk-v1']);
  // 34 legacy designs + We're Next (save the date) + Anbil Avan (wedding and reception) + Lotus Courtyard.
  assert.equal(videoIds('Wedding').length,37);
  assert.deepEqual(videoIds('Baby Shower'),[]);
@@ -117,6 +118,14 @@ test('homepage categories preserve format and occasion, including empty collecti
  assert.equal(matchesVideoSearch({id:'unreviewed-video',name:'New design'},'Wedding'),false);
 });
 
+
+test('each tracked film can be found in the wedding collection by name',()=>{
+ for(const {definition} of TRACKED_FILMS){
+  assert.ok(matchesVideoSearch(definition,'Wedding'),definition.name);
+  assert.ok(matchesVideoSearch(definition,definition.name),definition.name);
+ }
+ assert.ok(matchesVideoSearch({id:'wedding-jaya-mangalam-v1'},'Hindu Gold Floral'));
+});
 
 test('video keywords use reviewed facets, full names and combinations',()=>{
  for(const entry of VIDEO_CATALOG){assert.ok(videoDiscoveryTaxonomy[entry.id],entry.id);assert.ok(matchesVideoSearch(entry,entry.name),entry.name);}

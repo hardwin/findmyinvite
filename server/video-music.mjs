@@ -5,8 +5,7 @@ import {list} from './owner/store.mjs';
 import {canonicalMusicId,oonjalRecordingId} from '../shared/music-selection.mjs';
 import {ANBIL_AVAN_ID,ANBIL_AVAN_MUSIC} from '../shared/anbil-avan-video.mjs';
 import {LOTUS_ID,LOTUS_MUSIC} from '../shared/lotus-courtyard-video.mjs';
-import {ORANGE_TREE_ID,ORANGE_TREE_MUSIC} from '../shared/under-the-orange-tree-video.mjs';
-import {TEMPLE_FILM_ID,TEMPLE_FILM_MUSIC} from '../shared/temple-film-video.mjs';
+import {trackedFilm} from '../shared/tracked-films.mjs';
 import {hash} from './video-personalise-store.mjs';
 import {HttpError} from './core.mjs';
 
@@ -20,8 +19,8 @@ export function videoDefaultMusic(id,catalog,masterVersion){
  // Locked to the approved pre-mixed excerpt; CMS music assignments do not apply.
  if(id===ANBIL_AVAN_ID)return {...ANBIL_AVAN_MUSIC};
  if(id===LOTUS_ID)return {...LOTUS_MUSIC};
- if(id===ORANGE_TREE_ID)return {...ORANGE_TREE_MUSIC};
- if(id===TEMPLE_FILM_ID)return {...TEMPLE_FILM_MUSIC};
+ const locked=trackedFilm(id)?.definition.lockedMusic;
+ if(locked)return {...locked};
  const assignment=catalog.assignments.find(a=>a.id===id);
  const trackId=assignment?assignment.trackId:id==='wedding-bells-v1'?'wedding-bells-original':id==='film-were-next-v1'?'were-next-original':undefined;
  const track=catalog.tracks.find(t=>t.id===trackId);

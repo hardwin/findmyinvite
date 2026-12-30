@@ -6,7 +6,7 @@ import {spawnSync} from 'node:child_process';
 import {resolve,join} from 'node:path';
 const directory=resolve(process.argv[2]||'work/anbil-avan-worker');
 await fs.mkdir(directory,{recursive:true});
-const files=['server','shared','scripts/render-layered-video.mjs','scripts/render-layered-scene-worker.mjs','scripts/render-personalized-video.mjs','scripts/render-scene-video.mjs','scripts/video-personalise-worker.mjs','public/assets/video-scenes/anbil-avan-v1','public/assets/video-scenes/v1/editor/details-anbil-avan.js','public/assets/video-masters/film-anbil-avan-v1','public/assets/music-library/anbil-avan-original.m4a'];
+const files=['server','shared','scripts/render-layered-video.mjs','scripts/render-layered-scene-worker.mjs','scripts/render-personalized-video.mjs','scripts/render-scene-video.mjs','scripts/render-authored-scene.mjs','scripts/video-personalise-worker.mjs','public/assets/video-scenes/anbil-avan-v1','public/assets/video-scenes/v1/editor/details-anbil-avan.js','public/assets/video-masters/film-anbil-avan-v1','public/assets/music-library/anbil-avan-original.m4a'];
 const archive=join(directory,'runtime.tar.gz');
 if(spawnSync('tar',['-czf',archive,...files],{windowsHide:true,stdio:'inherit'}).status!==0)throw Error('Worker archive failed');
 for(const [from,to]of [['scripts/video-worker-package.json','package.json'],['scripts/video-worker-package-lock.json','package-lock.json']])await fs.copyFile(from,join(directory,to));

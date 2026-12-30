@@ -1,3 +1,4 @@
+import {trackedFilm} from './tracked-films.mjs';
 import {ANBIL_AVAN_ID,ANBIL_AVAN_MUSIC_ID} from './anbil-avan-video.mjs';
 import {ORANGE_TREE_ID,ORANGE_TREE_MUSIC_ID} from './under-the-orange-tree-video.mjs';
 import {TEMPLE_FILM_ID,TEMPLE_FILM_MUSIC_ID} from './temple-film-video.mjs';
@@ -12,7 +13,12 @@ export const usesOriginalAnbilAvanAudio=(master,music)=>master?.id===ANBIL_AVAN_
 export const usesOriginalWeddingBellsAudio=(master,music,templateId)=>(master?.id||templateId)==='wedding-bells-v1'&&music?.mode==='library'&&music.id==='wedding-bells-original';
 export const usesOriginalOrangeTreeAudio=(master,music,templateId)=>(master?.id||templateId)===ORANGE_TREE_ID&&(!master||master.version===1)&&music?.mode==='library'&&music.id===ORANGE_TREE_MUSIC_ID;
 export const usesOriginalTempleFilmAudio=(master,music,templateId)=>(master?.id||templateId)===TEMPLE_FILM_ID&&(!master||master.version===1)&&music?.mode==='library'&&music.id===TEMPLE_FILM_MUSIC_ID;
-export const usesOriginalTrackedAudio=(master,music,templateId)=>usesOriginalWeddingBellsAudio(master,music,templateId)||usesOriginalOrangeTreeAudio(master,music,templateId)||usesOriginalTempleFilmAudio(master,music,templateId);
+export function usesOriginalTrackedAudio(master,music,templateId){
+ if(usesOriginalWeddingBellsAudio(master,music,templateId))return true;
+ const film=trackedFilm(master?.id||templateId),locked=film?.definition.lockedMusic;
+ return locked?.mode==='library'&&music?.mode==='library'&&music.id===locked.id&&
+  (!master||(Number.isInteger(master.version)&&!!film.revisions[master.version]));
+}
 export const usesOriginalInvitationAudio=(master,music,templateId)=>usesOriginalOonjalAudio(master,music)||usesOriginalWereNextAudio(master,music)||usesOriginalAnbilAvanAudio(master,music)||usesOriginalLotusAudio(master,music)||usesOriginalTrackedAudio(master,music,templateId);
 export const validMusicId=id=>typeof id==='string'&&/^[a-z0-9][a-z0-9-]{2,63}$/.test(id)&&!['constructor','prototype','__proto__'].includes(id);
 export const libraryMusicUrl=id=>'/api/music?id='+encodeURIComponent(canonicalMusicId(id));

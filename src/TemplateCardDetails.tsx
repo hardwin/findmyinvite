@@ -3,12 +3,12 @@ import {VIDEO_PRICE_PAISE} from '../shared/video-pricing.mjs';
 import {INVITATION_BASE_PAISE} from '../shared/pricing.mjs';
 import TemplatePrice from './TemplatePrice';
 import TemplateShare from './TemplateShare';
-import {OfferCountdown,useBlackFridayOffer} from './video/BlackFridayOffer';
+import {OfferCountdown,useVideoOffer} from './video/BlackFridayOffer';
 
 type Props={name:string;kind:'website'|'video';useHref?:string;detailsHref?:string;templateId?:string;templateCode?:string;microDescription?:string;amountPaise?:number;originalPaise?:number;offerLabel?:string};
 
 export default function TemplateCardDetails({name,kind,useHref,detailsHref,templateId,templateCode,microDescription,amountPaise,originalPaise,offerLabel}:Props){
- const campaign=useBlackFridayOffer(templateId);
+ const campaign=useVideoOffer(templateId);
  const label=campaign?.offerLabel??offerLabel;
  const offer=campaign?.basePaise??amountPaise??(kind==='video'?VIDEO_PRICE_PAISE:INVITATION_BASE_PAISE);
  const original=campaign?.originalPaise??originalPaise??(kind==='video'?99900:49900);

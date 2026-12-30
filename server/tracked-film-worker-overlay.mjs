@@ -6,19 +6,35 @@ const SANDBOX_ROOT='/vercel/sandbox/';
 const CHUNK_BYTES=4*1048576;
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 
-export const TRACKED_FILM_OVERLAY_CODE=[
- {sandbox:'shared/video-personalization.mjs'},
- {sandbox:'shared/music-seeds.json'},
- {sandbox:'shared/tracked-films.mjs'},
- {sandbox:'shared/under-the-orange-tree-video.mjs'},
- {sandbox:'shared/temple-film-video.mjs'},
- {sandbox:'shared/music-selection.mjs'},
- {sandbox:'shared/anbil-avan-video.mjs'},
- {sandbox:'shared/lotus-courtyard-video.mjs'},
- {sandbox:'shared/were-next-video.mjs'},
- {sandbox:'shared/video-catalog.mjs'},
- {sandbox:'scripts/render-tracked-video.mjs'}
-];
+// The base snapshot provides render-personalized-video, video-personalise and
+// native packages. Ship the full shared graph for both entry points, including
+// newer catalogue designs. Literal URLs keep every file in the API bundle.
+const codeReaders={
+ 'shared/video-personalization.mjs':()=>readFile(new URL('../shared/video-personalization.mjs',import.meta.url)),
+ 'shared/template-forms.mjs':()=>readFile(new URL('../shared/template-forms.mjs',import.meta.url)),
+ 'shared/template-contract.mjs':()=>readFile(new URL('../shared/template-contract.mjs',import.meta.url)),
+ 'shared/invitation-languages.mjs':()=>readFile(new URL('../shared/invitation-languages.mjs',import.meta.url)),
+ 'shared/pricing.mjs':()=>readFile(new URL('../shared/pricing.mjs',import.meta.url)),
+ 'shared/music-seeds.json':()=>readFile(new URL('../shared/music-seeds.json',import.meta.url)),
+ 'shared/music-selection.mjs':()=>readFile(new URL('../shared/music-selection.mjs',import.meta.url)),
+ 'shared/tracked-films.mjs':()=>readFile(new URL('../shared/tracked-films.mjs',import.meta.url)),
+ 'shared/wedding-bells-video.mjs':()=>readFile(new URL('../shared/wedding-bells-video.mjs',import.meta.url)),
+ 'shared/wedding-bells-version.mjs':()=>readFile(new URL('../shared/wedding-bells-version.mjs',import.meta.url)),
+ 'shared/under-the-orange-tree-video.mjs':()=>readFile(new URL('../shared/under-the-orange-tree-video.mjs',import.meta.url)),
+ 'shared/temple-film-video.mjs':()=>readFile(new URL('../shared/temple-film-video.mjs',import.meta.url)),
+ 'shared/wedding-jaya-mangalam-video.mjs':()=>readFile(new URL('../shared/wedding-jaya-mangalam-video.mjs',import.meta.url)),
+ 'shared/video-catalog.mjs':()=>readFile(new URL('../shared/video-catalog.mjs',import.meta.url)),
+ 'shared/temple-video.mjs':()=>readFile(new URL('../shared/temple-video.mjs',import.meta.url)),
+ 'shared/anbil-avan-video.mjs':()=>readFile(new URL('../shared/anbil-avan-video.mjs',import.meta.url)),
+ 'shared/lotus-courtyard-video.mjs':()=>readFile(new URL('../shared/lotus-courtyard-video.mjs',import.meta.url)),
+ 'shared/were-next-video.mjs':()=>readFile(new URL('../shared/were-next-video.mjs',import.meta.url)),
+ 'shared/engagement-video.mjs':()=>readFile(new URL('../shared/engagement-video.mjs',import.meta.url)),
+ 'shared/video-master-version.mjs':()=>readFile(new URL('../shared/video-master-version.mjs',import.meta.url)),
+ 'shared/studio-couple-layer.mjs':()=>readFile(new URL('../shared/studio-couple-layer.mjs',import.meta.url)),
+ 'shared/video-render-limits.mjs':()=>readFile(new URL('../shared/video-render-limits.mjs',import.meta.url)),
+ 'scripts/render-tracked-video.mjs':()=>readFile(new URL('../scripts/render-tracked-video.mjs',import.meta.url))
+};
+export const TRACKED_FILM_OVERLAY_CODE=Object.keys(codeReaders).map(sandbox=>({sandbox}));
 export const TRACKED_FILM_OVERLAY_BROWSER=[
  {sandbox:'dist/video-render.html',path:'/assets/video-workers/tracked-film/index.html'},
  {sandbox:'dist/tracked-film-render.js',path:'/assets/video-workers/tracked-film/render.js'}
@@ -33,24 +49,9 @@ export function trackedFilmAssetOrigin(env=process.env){
  const host=env.VIDEO_ASSET_ORIGIN||(env.VERCEL_ENV==='production'?prod:env.VERCEL_URL?'https://'+env.VERCEL_URL:prod);
  return String(host).replace(/\/$/,'');
 }
-// Direct readFile(new URL(...)) literals keep every overlaid module inside the
-// personalise serverless bundle (including scripts/render-tracked-video.mjs).
 async function readCode(){
- const entries=[
-  ['shared/video-personalization.mjs',readFile(new URL('../shared/video-personalization.mjs',import.meta.url))],
-  ['shared/music-seeds.json',readFile(new URL('../shared/music-seeds.json',import.meta.url))],
-  ['shared/tracked-films.mjs',readFile(new URL('../shared/tracked-films.mjs',import.meta.url))],
-  ['shared/under-the-orange-tree-video.mjs',readFile(new URL('../shared/under-the-orange-tree-video.mjs',import.meta.url))],
-  ['shared/temple-film-video.mjs',readFile(new URL('../shared/temple-film-video.mjs',import.meta.url))],
-  ['shared/music-selection.mjs',readFile(new URL('../shared/music-selection.mjs',import.meta.url))],
-  ['shared/anbil-avan-video.mjs',readFile(new URL('../shared/anbil-avan-video.mjs',import.meta.url))],
-  ['shared/lotus-courtyard-video.mjs',readFile(new URL('../shared/lotus-courtyard-video.mjs',import.meta.url))],
-  ['shared/were-next-video.mjs',readFile(new URL('../shared/were-next-video.mjs',import.meta.url))],
-  ['shared/video-catalog.mjs',readFile(new URL('../shared/video-catalog.mjs',import.meta.url))],
-  ['scripts/render-tracked-video.mjs',readFile(new URL('../scripts/render-tracked-video.mjs',import.meta.url))]
- ];
- return Promise.all(entries.map(async([sandbox,pending])=>{
-  try{return {path:SANDBOX_ROOT+sandbox,content:await pending};}
+ return Promise.all(Object.entries(codeReaders).map(async([sandbox,read])=>{
+  try{return {path:SANDBOX_ROOT+sandbox,content:await read()};}
   catch{throw Error('The tracked film renderer is missing '+sandbox+'.');}
  }));
 }
@@ -97,6 +98,13 @@ export async function stageTrackedFilmWorker(box,job,{env=process.env,fetchImpl=
  const written=[];
  const code=await readCode();
  await writeSmallBatches(box,code);
+ // A missing import otherwise fails after detaching the worker and leaves the
+ // customer waiting for a render lease to expire.
+ const startup=await box.runCommand({
+  cmd:'node',cwd:'/vercel/sandbox',
+  args:['--input-type=module','-e',"await import('./scripts/render-tracked-video.mjs'); await import('./server/video-personalise.mjs');"]
+ });
+ if(startup.exitCode!==0)throw Error('The tracked film renderer could not load its modules.');
  written.push(...code.map(f=>f.path));
  const origin=trackedFilmAssetOrigin(env);
  const small=[];let smallBytes=0;

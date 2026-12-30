@@ -9,6 +9,8 @@ import {assertMaster,normalizeVideoContent,MUSIC} from '../shared/video-personal
 import {usesOriginalOonjalAudio,usesOriginalWereNextAudio} from '../shared/music-selection.mjs';
 import {prepareSceneMaster} from '../server/video-scene-details.mjs';
 import {browserPath,serve,verifyVideo,digest,command} from './render-personalized-video.mjs';
+import {catalogVideo} from '../shared/video-catalog.mjs';
+import {renderAuthoredScene} from './render-authored-scene.mjs';
 const publicRoot=resolve(import.meta.dirname,'../public');
 function assetPath(path){const target=resolve(publicRoot,'.'+path);if(!target.startsWith(publicRoot+sep))throw Error('Invalid scene asset path.');return target;}
 async function sceneDisplay(){
@@ -32,6 +34,8 @@ export async function renderSceneVideo({master,content,photos={},audioFile,audio
  const indexBytes=await readFile(assetPath(master.assets.sceneBundle.path));
  if(digest(indexBytes)!==master.assets.sceneBundle.sha256)throw Error('Scene asset index checksum mismatch.');
  const index=JSON.parse(indexBytes);for(const [path,hash] of Object.entries(index.files)){if(digest(await readFile(assetPath(path)))!==hash)throw Error('Scene asset checksum mismatch: '+path);}
+ const definition=catalogVideo(master.id);
+ if(definition?.scenePlayer?.exportProfile==='authored-webgl-v1')return renderAuthoredScene({definition,master,content,photos,audioFile,output,reviewFrames,onProgress});
  const temp=await mkdtemp(join(tmpdir(),'fmi-scene-'));let browser,server,encoder,displayProcess;
  try{
   const hosted=await serve(temp,photos);server=hosted.server;const {origin}=hosted;

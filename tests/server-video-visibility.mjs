@@ -13,7 +13,7 @@ const deny=async()=>{throw new HttpError(403,'Not an operator.');};
 const anonymous=async()=>{throw new HttpError(401,'Sign in.');};
 
 test('public visibility is explicit and independent of free pricing or renderer approval',async()=>{
- assert.deepEqual(PUBLIC_VIDEO_IDS,['wedding-bells-v1','film-oonjal-v1','film-were-next-v1','film-anbil-avan-v1','film-lotus-courtyard-v1','under-the-orange-tree-v1','temple-film-v1']);
+ assert.deepEqual(PUBLIC_VIDEO_IDS,['wedding-bells-v1','film-oonjal-v1','film-were-next-v1','film-anbil-avan-v1','film-lotus-courtyard-v1','under-the-orange-tree-v1','temple-film-v1','film-engagement-v1','wedding-jaya-mangalam-v1']);
  for(const id of ['temple-v1','film-drive-v1','kerala-christian-v1','invented'])assert.equal(isPublicVideo(id),false);
  assert.equal(isPublicVideo('under-the-orange-tree-v1'),true);
  assert.equal(isPublicVideo('temple-film-v1'),true);
@@ -67,6 +67,22 @@ test('HTTP boundaries hide new designs while preserving existing work and operat
    const temple=r.body.templates.find(row=>row.id==='temple-film-v1');
    assert.equal(temple.previewOnly,undefined);
    assert.equal(temple.name,'Temple');
+   const engagement=r.body.templates.find(row=>row.id==='film-engagement-v1');
+   assert.equal(engagement.name,'Meera & Arjun Engagement');
+   assert.equal(engagement.embeddedMusic,false);
+   assert.equal(engagement.preview,'/assets/catalog-previews/engagement-v1/preview.mp4');
+   assert.equal(engagement.amount,58882);
+   const jaya=r.body.templates.find(row=>row.id==='wedding-jaya-mangalam-v1');
+   assert.equal(jaya.name,'Wedding-Jaya Mangalam');
+   assert.equal(jaya.previewOnly,undefined);
+   assert.equal(jaya.embeddedMusic,true);
+   assert.equal(jaya.amount,58882);
+   assert.equal(jaya.duration,31.2);
+   assert.equal(jaya.preview,'/assets/video-masters/wedding-jaya-mangalam-v1/catalog-preview-v1.mp4');
+   const config=await request(videoHandler,'/?template='+jaya.id);
+   assert.equal(config.status,200);
+   assert.equal(config.body.ready,true);
+   assert.deepEqual(config.body.form.steps.map(step=>step.id),['cover','bride','groom','ceremony','venue','lunch','close','review']);
    assert.equal((await request(videoHandler,'/?template=under-the-orange-tree-v1')).status,200);
    for(const id of Object.keys(VIDEO_SAMPLES)){
     assert.equal(r.body.templates.find(row=>row.id===id).previewOnly,true);
@@ -82,7 +98,7 @@ test('HTTP boundaries hide new designs while preserving existing work and operat
   });
   await t.test('full internal catalogue requires an operator and is never publicly cached',async()=>{
    for(const token of [undefined,'owner'])assert.ok([401,403].includes((await request(videoHandler,'/?action=templates&includeHidden=1',token)).status));
-   const r=await request(videoHandler,'/?action=templates&includeHidden=1','operator');assert.equal(r.status,200);assert.equal(r.body.templates.filter(t=>!t.previewOnly).length,45);assert.ok(r.body.templates.some(row=>row.id===hidden));assert.equal(r.headers['cache-control'],'private, no-store');assert.equal(r.headers.vary,'Cookie, Authorization');
+   const r=await request(videoHandler,'/?action=templates&includeHidden=1','operator');assert.equal(r.status,200);assert.equal(r.body.templates.filter(t=>!t.previewOnly).length,47);assert.ok(r.body.templates.some(row=>row.id===hidden));assert.equal(r.headers['cache-control'],'private, no-store');assert.equal(r.headers.vary,'Cookie, Authorization');
   });
   await t.test('ordinary customers cannot create hidden drafts, upload, pay or start a render',async()=>{
    const b={id:draftId,invitationId:draftId,kind:'video',templateId:hidden,revision:0,payload:{content:{}}};

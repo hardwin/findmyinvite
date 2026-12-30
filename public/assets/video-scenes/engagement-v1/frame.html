@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engagement invitation</title>
+<style>
+  @font-face { font-family: Bodoni; src: url('./delivery/bodoni.woff2') }
+  @font-face { font-family: Baskervville; src: url('./delivery/baskervville.woff2') }
+  @font-face { font-family: Marcellus; src: url('./delivery/marcellus.woff2') }
+  html, body, video, svg { margin:0; width:100%; height:100%; display:block; overflow:hidden }
+  body { background:#25190e }
+  video, #portraits, svg { position:absolute; inset:0 }
+  #portraits { overflow:hidden; pointer-events:none }
+  #portraits img { position:absolute; inset:0; transform-origin:0 0; width:100%; height:100% }
+  svg { pointer-events:none }
+  text { font-variant-numeric:lining-nums proportional-nums; font-feature-settings:"lnum" 1,"pnum" 1; text-anchor:middle; dominant-baseline:central; paint-order:stroke; stroke-width:1px; stroke-linejoin:round; filter:drop-shadow(1px 3px 4px #241004aa) }
+</style>
+<video muted playsinline preload="metadata"></video>
+<div id="portraits" aria-hidden="true"></div>
+<svg viewBox="0 0 1080 1920" aria-label="Personalised invitation details"><g></g></svg>
+<script type="module" src="./adapter.js"></script>

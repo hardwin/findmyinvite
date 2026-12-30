@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {trackedFilm,cleanFrame,layerVisibility} from '../../shared/tracked-films.mjs';
 import {trackAt} from '../../shared/video-personalization.mjs';
+import {kineticFontFaces,kineticInk} from './film-kinetic-ink.mjs';
 import {filmInk,inkVisibility} from './film-ink.mjs';
 import {treatmentAt,treatmentCorners,treatmentVisibility,treatedLettering,ornamentLettering} from './film-text-treatment.mjs';
 
@@ -20,9 +21,20 @@ const restoreFragment=`uniform sampler2D packed;uniform float focus;uniform floa
 const textFragment=`uniform sampler2D packed;uniform sampler2D lettering;uniform float focus;uniform float maskStrength;uniform float clipLeft;uniform float clipRight;varying vec2 fieldUv;varying vec2 screenUv;void main(){vec4 c=texture2D(lettering,fieldUv);float visible=mix(1.0,texture2D(packed,vec2(.5+screenUv.x*.5,screenUv.y)).r,maskStrength);float x=screenUv.x*720.0;visible*=smoothstep(clipLeft,clipLeft+2.0,x)*(1.0-smoothstep(clipRight-2.0,clipRight,x));gl_FragColor=vec4(c.rgb,c.a*visible*focus);}`;
 const inkFragment=`uniform sampler2D packed;uniform sampler2D lettering;
  uniform float focus;uniform float edge;uniform float feather;
+ #ifdef KINETIC_INK
+  uniform float defocus;
+ #endif
  varying vec2 fieldUv;varying vec2 screenUv;
  void main(){
-  #ifdef AREA_INK
+  #ifdef KINETIC_INK
+   // The clean plate has its own focal pull. Sample premultiplied text
+   // mip levels at the same optical radius, measured in screen pixels.
+   vec2 u=dFdx(fieldUv)*(.25+.39*defocus), v=dFdy(fieldUv)*(.25+.39*defocus);
+   float bias=log2(max(1.,defocus*1.7));
+   vec4 c=(texture2D(lettering,fieldUv-u-v,bias)+texture2D(lettering,fieldUv+u-v,bias)
+          +texture2D(lettering,fieldUv-u+v,bias)+texture2D(lettering,fieldUv+u+v,bias))*.25;
+   c.rgb/=max(c.a,.00001);
+  #elif defined(AREA_INK)
    // Average premultiplied coverage across one projected pixel. A single
    // lookup can make thin strokes pulse during fractional-pixel motion.
    vec2 u=dFdx(fieldUv)*.25, v=dFdy(fieldUv)*.25;
@@ -48,7 +60,15 @@ export class TrackedFilmCompositor {
   if(this.disposed)return;
   this.data=data;this.motionTracks=new Map(Object.entries(data.motionTracks||{}).map(([id,track])=>[id,new Map(track.rows.map(row=>[row.frame,row.corners]))]));for(const s of data.scenes)if(s.track)s.trackByFrame=new Map(s.track.map(k=>[k.frame,k]));
   this.fontFamily=data.fontFamily||'WeddingBells';
-  await Promise.all(Object.entries(master.assets).filter(([,a])=>a.kind==='font').map(async([id,a])=>{const font=new FontFace(this.fontFamily+'-'+id,`url(${resolveAsset(a.path)})`);await font.load();if(this.disposed)return;document.fonts.add(font);this.fonts.push(font);}));
+  const kinetic=data.scenes.some(s=>s.fields.some(field=>field.kinetic));
+  await Promise.all(Object.entries(master.assets).filter(([,a])=>a.kind==='font').flatMap(([id,a])=>{
+   const faces=kinetic?kineticFontFaces(this.fontFamily,id):[];
+   if(!faces.length)faces.push([this.fontFamily+'-'+id,{}]);
+   return faces.map(async([name,options])=>{
+    const font=new FontFace(name,`url(${resolveAsset(a.path)})`,options);
+    await font.load();if(this.disposed)return;document.fonts.add(font);this.fonts.push(font);
+   });
+  }));
   const loadMovie=async asset=>{const v=document.createElement('video');this.videos.push(v);v.crossOrigin='anonymous';v.playsInline=true;v.defaultMuted=true;v.muted=true;v.preload='auto';await new Promise((resolve,reject)=>{v.onloadeddata=resolve;v.onerror=()=>reject(Error('The invitation film could not load.'));v.src=resolveAsset(asset.path);v.load();});return v;};
   if(!externalBackground)[this.video,this.restoration]=await Promise.all([loadMovie(master.assets.background),loadMovie(master.assets.restoration)]);
   if(this.disposed){this.disposeMedia();return;}
@@ -71,15 +91,17 @@ export class TrackedFilmCompositor {
    if(unchanged&&!ornament&&!s.keyframes&&!s.track.some(row=>cleanFrame(this.master,row.frame)))continue;
    if(field.box&&!value)continue;
    const peers=field.group?s.fields.filter(f=>f!==field&&f.group===field.group&&f.box&&!f.flourish&&values[f.binding]).map(f=>({field:f,value:values[f.binding]})):[];
-   const ink=field.box?filmInk(s,field,value,this.fontFamily,peers):null;
+   const kinetic=field.kinetic?kineticInk(s,field,value,this.fontFamily,this.data.reference[field.binding]):null;
+   const ink=kinetic||(field.box?filmInk(s,field,value,this.fontFamily,peers):null);
    const textCanvas=ink?.surface||this.lettering(s,field,value),texture=new THREE.CanvasTexture(textCanvas);texture.minFilter=THREE.LinearFilter;texture.generateMipmaps=false;
    const areaInk=!!ink&&s.inkSampling==='area';
-   texture.premultiplyAlpha=areaInk;
+   texture.premultiplyAlpha=!!kinetic||areaInk;
+   if(kinetic){texture.minFilter=THREE.LinearMipmapLinearFilter;texture.generateMipmaps=true;}
    const style=treatment?.fields?.[field.binding];let trialTexture;
    if(style||ornament){trialTexture=new THREE.CanvasTexture(ornament?ornamentLettering(s,treatment.ornament):treatedLettering(s,field,value,this.data.reference[field.binding]||'',style));trialTexture.minFilter=THREE.LinearFilter;trialTexture.generateMipmaps=false;}
    const restore=this.makeMesh(new THREE.ShaderMaterial({uniforms:{packed:{value:this.packedTexture},focus:{value:1},clipLeft:{value:-1000},clipRight:{value:2000},restoreWarp:{value:0}},vertexShader:vertex,fragmentShader:restoreFragment,transparent:true,depthTest:false,depthWrite:false,side:THREE.DoubleSide}),1);
-   const text=this.makeMesh(new THREE.ShaderMaterial({defines:areaInk?{AREA_INK:1}:{},uniforms:{packed:{value:this.packedTexture},lettering:{value:texture},focus:{value:1},maskStrength:{value:1},clipLeft:{value:-1000},clipRight:{value:2000},edge:{value:1},feather:{value:.01}},vertexShader:vertex,fragmentShader:ink?inkFragment:textFragment,transparent:true,depthTest:false,depthWrite:false,side:THREE.DoubleSide}),2);
-   this.layers.push({scene:s,field,bounds:ink?.bounds,restore,text,texture,trialTexture,unchanged,ornament});
+   const text=this.makeMesh(new THREE.ShaderMaterial({defines:kinetic?{KINETIC_INK:1}:areaInk?{AREA_INK:1}:{},uniforms:{defocus:{value:0},packed:{value:this.packedTexture},lettering:{value:texture},focus:{value:1},maskStrength:{value:1},clipLeft:{value:-1000},clipRight:{value:2000},edge:{value:1},feather:{value:.01}},vertexShader:vertex,fragmentShader:ink?inkFragment:textFragment,transparent:true,depthTest:false,depthWrite:false,side:THREE.DoubleSide}),2);
+   this.layers.push({scene:s,field,kinetic,bounds:ink?.bounds,restore,text,texture,trialTexture,unchanged,ornament});
   }
  }
  lettering(scene,field,value){
@@ -115,7 +137,20 @@ export class TrackedFilmCompositor {
   // Use its presented timestamp even if React or the matte seek ran late.
   if(live&&this.playing&&this.presentedFrame!=null)frame=this.presentedFrame;
   this.baseTexture.needsUpdate=true;this.packedTexture.needsUpdate=true;
-  for(const l of this.layers){const corners=cornersAt(l.scene,frame),treatment=treatmentAt(this.data,l.scene.id,frame),motion=this.motionTracks.get(l.scene.id),textCorners=motion?(motion.get(frame)||null):(treatment?treatmentCorners(treatment,frame):corners),visibility=layerVisibility(this.master,frame,l.unchanged);
+  for(const l of this.layers){
+   if(l.kinetic){
+    const line=l.kinetic.update(frame,project);
+    l.restore.visible=false;
+    l.text.visible=!!line;
+    if(line){
+     if(line.changed)l.texture.needsUpdate=true;
+     l.text.material.uniforms.focus.value=line.opacity;
+     l.text.material.uniforms.defocus.value=line.blur;
+     this.place(l.text,line.corners);
+    }
+    continue;
+   }
+   const corners=cornersAt(l.scene,frame),treatment=treatmentAt(this.data,l.scene.id,frame),motion=this.motionTracks.get(l.scene.id),textCorners=motion?(motion.get(frame)||null):(treatment?treatmentCorners(treatment,frame):corners),visibility=layerVisibility(this.master,frame,l.unchanged);
    l.restore.visible=!l.ornament&&!!corners&&visibility.restore;l.text.visible=!!textCorners&&(l.ornament?!!treatment:visibility.text);if(!corners&&!textCorners)continue;
    const blur=l.scene.transition?.blur,focus=blur?Math.max(0,Math.min(1,1-interpolate(blur,frame,1)/3)):1;
    const authored=treatment?treatmentVisibility(treatment,frame):{opacity:1,left:-1000,right:2000},u=l.text.material.uniforms;

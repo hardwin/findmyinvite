@@ -1,3 +1,5 @@
+import {trackedFilm} from './tracked-films.mjs';
+
 // Each mobile encode belongs to one approved cut, including its soundtrack.
 const mobilePreviews = new Map([
  ['/assets/video-masters/wedding-bells-v1/catalog-preview-tracked-v1.mp4', 'wedding-bells'],
@@ -9,7 +11,8 @@ const mobilePreviews = new Map([
 export function catalogPreviewPlayback(id,preview,music){
  if(id==='wedding-bells-v1'&&music?.id!=='wedding-bells-original')
   return {preview:'/assets/video-masters/wedding-bells-v1/catalog-preview-tracked-silent-v1.mp4',embeddedMusic:false};
- const embeddedMusic=['wedding-bells-v1','film-oonjal-v1','film-were-next-v1','film-anbil-avan-v1','film-lotus-courtyard-v1','under-the-orange-tree-v1','temple-film-v1'].includes(id);
+ const embeddedMusic=trackedFilm(id)?.definition.lockedMusic?.mode==='library'||
+  ['wedding-bells-v1','film-oonjal-v1','film-were-next-v1','film-anbil-avan-v1','film-lotus-courtyard-v1'].includes(id);
  const mobile=embeddedMusic&&mobilePreviews.get(preview);
  return {preview,embeddedMusic,...(mobile?{mobilePreview:'/assets/catalog-previews/mobile-v1/'+mobile+'.mp4'}:{})};
 }

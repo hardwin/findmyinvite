@@ -5,6 +5,7 @@ import {createHmac,timingSafeEqual} from 'node:crypto';
 import {HttpError} from './core.mjs';
 export const BACKGROUND_MODEL_VERSION='a029dff38972b5fda4ec5d75d7d1cd25aeff621d2cf4946a41055d7db66b80bc';
 export const CHARACTER_MODEL='openai/gpt-image-2.6-flare';
+const NANO_BANANA_MODEL='google/nano-banana-3';
 export const CHARACTER_PROMPT_REVISION='temple-full-character-v5';
 export const characterPromptRevision=()=>CHARACTER_PROMPT_REVISION;
 export const identityFirstCharacterPrompt=revision=>[CHARACTER_PROMPT_REVISION,PERSONAL_CHARACTER_PROMPT_REVISION,TEMPLE_V3_CHARACTER_PROMPT_REVISION].includes(revision);
@@ -28,6 +29,21 @@ function legacyCharacterPrompt(slot,identity='single',tracking=''){
  return `EDIT THE FIRST IMAGE, do not redesign it. The FIRST image is the exact approved ${slot} layer: a stylized three-dimensional animated-film cartoon with a large expressive head, large rounded eyes, soft rounded facial geometry, smooth illustrated skin and a small elegant body. That exact cartoon style is mandatory. Keep its head size, head position, neck, body silhouette, full-body pose, hands, feet, outfits, fabric colours, hair arrangement, jewellery, accessories, lighting, scale and canvas placement. Only adapt the illustrated facial identity. ${slot==='couple'?'The SECOND image is the approved illustrated groom and the THIRD image is the approved illustrated bride. Use these same two cartoon faces and appearances in the FIRST image’s couple pose. Retain the FIRST image’s exact outfits and composition.':`The SECOND image is an IDENTITY REFERENCE, never an artwork or costume reference. ${identity==='single'?'Use the single person shown.':identity==='auto'?`This is a couple reference. Identify the ${slot} in the reference photo and use only that person's facial identity for the ${slot} artwork. Ignore the other person's face.`:`Use only the person on the ${identity} side as viewed in the photo; ignore the other person.`} Recognisably translate that person's facial features, skin tone and facial hair into the FIRST image’s large-eyed, rounded cartoon face. Do not paste a photographic face, make a realistic head, shrink the head, or change the FIRST image’s cartoon proportions. IGNORE ALL costume, headwear, veil, turban, crowns, makeup styling, earrings, necklaces, nose rings and other accessories in the SECOND image. Preserve only the FIRST image’s existing accessories. If hair is covered in the identity photo, keep the FIRST image’s uncovered hairstyle. Never add a turban or veil.`} Leave everything below the jaw unchanged from the FIRST artwork. Keep the full figure and all feet, at the same positions on a 9:16 canvas (final target 720 by 1280). Real transparent PNG alpha, retaining the FIRST image’s subtle contact shadow only. No scenery, floor, boards, text, names, logos, petals, white background or checkerboard pattern. Do not add or remove people. Tracking reference ${tracking}; never draw this reference.`;
 }
 export function characterInput(prompt,images,revision=CHARACTER_PROMPT_REVISION){return {prompt,input_images:images,aspect_ratio:identityFirstCharacterPrompt(revision)?'2:3':'9:16',quality:'high',complexity:'low',output_format:'png',background:'transparent',number_of_images:1};}
+// The last input is an identity sheet. Choosing the aspect ratio explicitly
+// keeps the finished layer in the studio guide's frame, even for a group pose.
+const sceneRatios=['1:1','2:3','3:2','3:4','4:3','4:5','5:4','9:16','16:9','21:9'];
+function closestRatio({width,height}){
+ const distance=ratio=>{const [w,h]=ratio.split(':');return Math.abs(Math.log((w/h)/(width/height)));};
+ return sceneRatios.reduce((best,current)=>distance(current)<distance(best)?current:best);
+}
+export function sceneGenerationInput({prompt,model},images,characterSheet,sample){
+ if(model===NANO_BANANA_MODEL){
+  return {prompt,image_input:images,transparent_background:true,output_format:'png',
+   aspect_ratio:characterSheet?'3:2':sample?closestRatio(sample):'match_input_image'};
+ }
+ if(model&&model!==CHARACTER_MODEL)throw new HttpError(422,'Unsupported scene generation model.');
+ return {input_images:images,prompt,quality:characterSheet?'high':'low',complexity:'low',aspect_ratio:characterSheet?'3:2':'auto',background:'transparent',output_format:'png',number_of_images:1};
+}
 export function verifyCharacterWebhook(raw,headers,key,now=Date.now()){
  const id=String(headers['webhook-id']||''),time=String(headers['webhook-timestamp']||'');
  if(!id||!/^\d+$/.test(time)||Math.abs(now/1000-Number(time))>300||!key?.startsWith('whsec_'))return false;
@@ -52,7 +68,10 @@ export function replicateProvider(env=process.env){
  }
  return {
   removeBackground:(image,webhook)=>request('predictions',{method:'POST',wait:false,body:{version:BACKGROUND_MODEL_VERSION,input:{image,format:'png',background_type:'rgba'},...(webhook?{webhook,webhook_events_filter:['completed']}: {})}}),
-  create:(input,webhook,wait=true)=>request('models/'+CHARACTER_MODEL+'/predictions',{method:'POST',wait,body:{input,...(webhook?{webhook,webhook_events_filter:['completed']}: {})}}),
+  create(input,webhook,wait=true,model=CHARACTER_MODEL){
+   if(![CHARACTER_MODEL,NANO_BANANA_MODEL].includes(model))throw new HttpError(422,'Unsupported scene generation model.');
+   return request('models/'+model+'/predictions',{method:'POST',wait,body:{input,...(webhook?{webhook,webhook_events_filter:['completed']}: {})}});
+  },
   get:id=>request('predictions/'+encodeURIComponent(id)),
   recent:()=>request('predictions'),
   model:()=>request('models/'+CHARACTER_MODEL),

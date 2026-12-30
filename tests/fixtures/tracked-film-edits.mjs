@@ -24,5 +24,14 @@ export const trackedFilmEdits={
   invitedHeading:'Warmly Invited By',host1:'Mr. Rajagopal',host2:'Mrs. Revathi',host3:'Master. Pranav & Diya',
   invitedClosing:'With Warm Regards',
   closingHeading:'BLOCK THE DATE',closingDate:'13 & 14 FEBRUARY',closingYear:'2027'
+ },
+ 'wedding-jaya-mangalam-v1':{
+  opening1:'We’re getting',opening2:'MARRIED',
+  brideLabel:'MEET THE BRIDE',bride:'Ananya',brideParentsHeading:'Daughter of Sri',brideParents:'Priya & Rajesh',
+  groomLabel:'MEET THE GROOM',groom:'Siddharth',groomParentsHeading:'Son of Sri',groomParents:'Anita & Krishna',
+  ceremonyIntro:'Auspicious',ceremonyHeading:'MUHURTHAM',weddingTime:'07:45',
+  venueHeading:'Join us at',venueName:'JASMINE',venueName2:'GARDENS',venueCity:'Chennai',venueState:'TAMIL NADU',
+  lunchIntro:'Stay for',lunchHeading:'DINNER',lunchTime:'19:30',
+  closingIntro:'Mark your',closingHeading:'CALENDAR',weddingDate:'2028-02-29',closingNote:'With love from both our families'
  }
 };

@@ -9,6 +9,7 @@ const directory='work/video-scene-provisioning';
 await fs.mkdir(directory,{recursive:true});
 const files=['public/assets/video-scenes/v1','public/assets/video-scenes/tiles-v2','public/assets/video-scenes/oonjal-v3','server','shared',
  'scripts/render-personalized-video.mjs','scripts/render-scene-video.mjs',
+ 'scripts/render-authored-scene.mjs','scripts/prepare-authored-layers.py',
  'scripts/video-personalise-worker.mjs','scripts/video-scene-preflight.mjs',
  'dist/video-render.html',...VIDEO_CATALOG.flatMap(d=>[
   'public/assets/video-masters/'+d.id+'/manifest.json',

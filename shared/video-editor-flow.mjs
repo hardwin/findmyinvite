@@ -49,14 +49,14 @@ export function resolvedPhotoPlan(payload={},purchase=null){
 }
 export function nextEditorStepIndex(steps,from,plan){
  let i=from+1;
- while(steps[i]?.id==='characters'&&plan==='original')i++;
+ while(steps[i]?.id==='characters'&&!steps[i].offerOnNext&&plan==='original')i++;
  return i<steps.length?i:from;
 }
-/** Original film never resumes on Photos. An explicit ?step= or ?section= still can.
+/** Preserve an explicit photo choice step when the form offers it during setup.
  @param {any} payload @param {string|null} requested @param {string[]} stepIds @param {string|null} plan @returns {string} */
-export function resumeEditorStepId(payload={},requested=null,stepIds=VIDEO_STEP_IDS,plan=null){
+export function resumeEditorStepId(payload={},requested=null,stepIds=VIDEO_STEP_IDS,plan=null,offerOnNext=false){
  const id=videoStepId(payload,requested,stepIds);
- if(plan==='original'&&id==='characters'&&!requested&&stepIds.includes('review'))return 'review';
+ if(!offerOnNext&&plan==='original'&&id==='characters'&&!requested&&stepIds.includes('review'))return 'review';
  return id;
 }
 export const hasLegacyPhotos=payload=>Object.values(payload.content?.photos||{}).some(p=>['frame','cutout'].includes(p?.mode))||Object.keys(payload.pending||{}).some(k=>k!=='__music');

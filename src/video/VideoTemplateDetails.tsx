@@ -3,11 +3,11 @@ import {VideoCard} from './VideoCollection';
 import type {VideoEntry} from './catalog';
 import TemplatePrice from '../TemplatePrice';
 import TemplateShare from '../TemplateShare';
-import {OfferCountdown,useBlackFridayOffer} from './BlackFridayOffer';
+import {OfferCountdown,useVideoOffer} from './BlackFridayOffer';
 import {templateDetailsPath} from '../../shared/template-sharing.mjs';
 
 export default function VideoTemplateDetails({entry}:{entry:VideoEntry}){
- const campaign=useBlackFridayOffer(entry.id);
+ const campaign=useVideoOffer(entry.id);
  const label=campaign?.offerLabel??entry.offerLabel;
  const price=campaign?.basePaise??entry.quote?.basePaise??entry.amount;
  const fromShare=new URLSearchParams(location.search).get('share')==='card-v1';

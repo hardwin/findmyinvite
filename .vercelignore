@@ -11,3 +11,7 @@ FindMyInvite_Cursor_Handoff_*
 .codex
 output
 template_lab
+
+private/video-workers/*/source/
+public/assets/video-scenes/*/master/
+dist/assets/video-scenes/*/master/

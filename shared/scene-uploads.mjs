@@ -1,3 +1,5 @@
+import {keralaCoupleSample} from './studio-couple-layer.mjs';
+export {keralaCoupleSample,studioCoupleLayer} from './studio-couple-layer.mjs';
 import inventory from '../public/assets/video-scenes/anbil-avan-v1/character-poses.json' with {type:'json'};
 import {ANBIL_AVAN_ID,ANBIL_AVAN_DEFAULT_ART} from './anbil-avan-video.mjs';
 import {likenessTraits,sceneAnatomyNegative,sceneReferencePath,sceneStyleDirection,sceneStyleNegative} from './scene-photo-art.mjs';
@@ -9,11 +11,6 @@ export function uploadScenes(definition){
  return definition?.photoSlots??PHOTO_SLOTS.map(slot=>({slot,label:slot==='couple'?'The two of you':'The '+slot}));
 }
 
-export const keralaCoupleSample={path:'/assets/video-masters/kerala-christian-v1/couple-sample.png',sha256:'ce163be5f3678940f539ccaa91a73a3abeb4bdc6141e39fddb55e28390fa6a2d'};
-export function studioCoupleLayer(templateId,master){
- if(templateId==='kerala-christian-v1')return keralaCoupleSample;
- if(templateId==='temple-v1')return master?.assets?.closing;
-}
 export function uploadReference(definition,slot,master){
  const explicit=definition.photoSlots?.find(p=>p.slot===slot)?.reference;if(explicit)return explicit;
  if(slot==='couple'&&definition.id==='kerala-christian-v1')return keralaCoupleSample.path;
@@ -42,6 +39,7 @@ export function sceneSubject(definition,scene,names={}){
 export function sceneUploadPrompt(definition,scene,hasReference,names={}){
  const roles=sceneRoles(definition,scene),subject=sceneSubject(definition,scene,names);
  const brief=sceneCreativeBrief(definition,scene);
+ if(brief.prompts?.diy)return brief.prompts.diy;
  return [
   'Create one illustration for the “'+scene.label+'” scene of '+definition.name+'. Show only the '+subject+'.',
   hasReference?'Edit the original illustration in place. It is the first attachment when supplied separately, and the large drawing labeled Style sample on the prepared sheet. Preserve that drawing’s framing and aspect ratio. '+sceneStyleDirection('the Style sample',roles):'Match the invitation illustration style and scene framing. Omit clothing and accessories from the customer photos.',

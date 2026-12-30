@@ -5,11 +5,12 @@ import {trackedFilmEdits} from './fixtures/tracked-film-edits.mjs';
 import {TRACKED_FILMS} from '../shared/tracked-films.mjs';
 import {loadVideoMaster} from '../server/video-personalise.mjs';
 
+if(process.env.FMI_TEST_TEMPLATE)assert.ok(TRACKED_FILMS.some(({definition})=>definition.id===process.env.FMI_TEST_TEMPLATE),'Unknown test template');
 const browser=await chromium.launch({executablePath:process.env.VIDEO_CHROMIUM_PATH||undefined,
  args:['--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try{
  for(const {definition,staged} of TRACKED_FILMS){
-  if(!staged)continue;
+  if(process.env.FMI_TEST_TEMPLATE ? definition.id!==process.env.FMI_TEST_TEMPLATE : !staged&&!trackedFilmEdits[definition.id])continue;
   const master=await loadVideoMaster(definition.id);
   const page=await browser.newPage({viewport:{width:390,height:844}});
   const errors=[];

@@ -1,6 +1,6 @@
 import {useEffect,useState,useSyncExternalStore} from 'react';
 import {ANBIL_AVAN_ID} from '../../shared/anbil-avan-video.mjs';
-import {BLACK_FRIDAY_START,BLACK_FRIDAY_END,videoOffer,videoQuote} from '../../shared/video-pricing.mjs';
+import {BLACK_FRIDAY_START,BLACK_FRIDAY_END,ENGAGEMENT_OFFER_END,videoOffer,videoQuote} from '../../shared/video-pricing.mjs';
 import type {VideoPurchase} from './checkout';
 
 const offerEnded=()=>Date.now()>=BLACK_FRIDAY_END;
@@ -27,17 +27,18 @@ export function useCheckoutPurchase(templateId:string,purchase:VideoPurchase|nul
  return {...purchase,quote,amount:quote.totalPaise};
 }
 
-export function useBlackFridayOffer(templateId?:string){
+export function useVideoOffer(templateId?:string){
+ const endsAt=templateId===ANBIL_AVAN_ID?BLACK_FRIDAY_END:templateId==='film-engagement-v1'?ENGAGEMENT_OFFER_END:0;
  const [now,setNow]=useState(Date.now);
  useEffect(()=>{
-  if(templateId!==ANBIL_AVAN_ID)return;
+  if(!endsAt)return;
   let timeout:number;
   const tick=()=>{
    window.clearTimeout(timeout);
    const time=Date.now();
    setNow(time);
-   if(time>=BLACK_FRIDAY_END)return;
-   const delay=time<BLACK_FRIDAY_START?BLACK_FRIDAY_START-time:1000-time%1000;
+   if(time>=endsAt)return;
+   const delay=templateId===ANBIL_AVAN_ID&&time<BLACK_FRIDAY_START?BLACK_FRIDAY_START-time:1000-time%1000;
    timeout=window.setTimeout(tick,Math.min(delay,2147483647));
   };
   tick();
@@ -48,10 +49,10 @@ export function useBlackFridayOffer(templateId?:string){
    document.removeEventListener('visibilitychange',tick);
    window.removeEventListener('pageshow',tick);
   };
- },[templateId]);
- if(templateId!==ANBIL_AVAN_ID)return null;
+ },[templateId,endsAt]);
+ if(!endsAt)return null;
  const offer=videoOffer(templateId,now);
- return {...offer,secondsLeft:offer.offerLabel?Math.ceil((BLACK_FRIDAY_END-now)/1000):0};
+ return {...offer,secondsLeft:offer.offerLabel?Math.ceil((endsAt-now)/1000):0};
 }
 
 export function OfferCountdown({seconds}:{seconds?:number}){

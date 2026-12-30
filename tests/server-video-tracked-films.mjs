@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {copyFile,mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
+import {dirname,join} from 'node:path';
+import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {trackedFilmEdits} from './fixtures/tracked-film-edits.mjs';
 import {TRACKED_FILMS,layerVisibility} from '../shared/tracked-films.mjs';
@@ -13,6 +15,7 @@ import {videoPrice} from '../server/video-payments.mjs';
 import {isPublicVideo} from '../shared/video-visibility.mjs';
 import {usesOriginalOrangeTreeAudio,usesOriginalTempleFilmAudio,usesOriginalTrackedAudio} from '../shared/music-selection.mjs';
 import {catalogPreviewPlayback} from '../shared/catalog-preview-playback.mjs';
+import {jayaMangalamDefinition,jayaMangalamText} from '../shared/wedding-jaya-mangalam-video.mjs';
 import {orangeTreeDefinition,orangeTreeText,ORANGE_TREE_ID,ORANGE_TREE_MUSIC,ORANGE_TREE_MUSIC_ID} from '../shared/under-the-orange-tree-video.mjs';
 import {templeFilmDefinition,templeFilmText,TEMPLE_FILM_ID,TEMPLE_FILM_MUSIC,TEMPLE_FILM_MUSIC_ID} from '../shared/temple-film-video.mjs';
 import {trackedFilmNeedsOverlay,trackedFilmOverlayAssets,TRACKED_FILM_OVERLAY_CODE,TRACKED_FILM_OVERLAY_BROWSER,stageTrackedFilmWorker,trackedFilmAssetOrigin} from '../server/tracked-film-worker-overlay.mjs';
@@ -58,6 +61,16 @@ for(const {definition,format,current,revisions,staged} of TRACKED_FILMS){
     for(const field of s.fields){
      assert.ok(values[field.binding],field.binding);
      assert.ok(inkVisibility(field,hold,[.1,.9]).edge>=.9,field.binding);
+     if(field.quads){
+      // Native camera tracks project each line separately, including the exit.
+      assert.equal(field.quads.length,s.end-s.start,field.binding);
+      for(const quad of field.quads){
+       assert.equal(quad.length,8);
+       assert.ok(quad.every(Number.isFinite));
+       const [ax,ay,bx,by,cx,cy,dx,dy]=quad;
+       assert.ok(ax<bx&&dx<cx&&ay<dy&&by<cy,field.binding);
+      }
+     }
     }
     if(s.tracking){
      assert.ok(s.keyframes.some(k=>k.frame===s.tracking.anchor));
@@ -82,12 +95,26 @@ for(const {definition,format,current,revisions,staged} of TRACKED_FILMS){
    assert.deepEqual(config.master,await loadVideoMaster(id,current));
    assert.throws(()=>assertMaster(config.master,{released:true}),/prepared/);
    if(definition.lockedMusic?.mode==='library')assert.deepEqual(config.defaults.music,definition.lockedMusic);
-  }else if(id===ORANGE_TREE_ID||id===TEMPLE_FILM_ID){
+  }else if(definition.lockedMusic?.mode==='library'){
    assert.equal(isPublicVideo(id),true);
    const config=await videoConfig({VIDEO_PERSONALISE_ENABLED:'1'},id,{tracks:[],assignments:[]});
    assert.equal(config.ready,true);
    assert.equal(assertMaster(config.master,{released:true}),config.master);
-   assert.deepEqual(config.defaults.music,definition.lockedMusic);
+   const {lockedMusic}=definition;
+   assert.deepEqual(config.defaults.music,lockedMusic);
+   assert.deepEqual(videoDefaultMusic(id,{tracks:[],assignments:[{id,trackId:'heartwarming'}]}),lockedMusic);
+   assert.equal(MUSIC[lockedMusic.id].label,definition.musicLabel);
+   assert.doesNotMatch(MUSIC[lockedMusic.id].credit,/trimmed|faded/i);
+   const {master}=config;
+   const content=normalizeVideoContent({...definition.example,music:{mode:'none'}},{templateId:id,complete:true});
+   assert.deepEqual(content.music,lockedMusic);
+   assert.equal(usesOriginalTrackedAudio(master,content.music),true);
+   assert.equal(usesOriginalTrackedAudio(undefined,content.music,id),true);
+   assert.equal(usesOriginalTrackedAudio({...master,version:0},content.music),false);
+   assert.equal(usesOriginalTrackedAudio(master,{mode:'library',id:'heartwarming'}),false);
+   assert.equal(catalogPreviewPlayback(id,master.catalog.preview,null).embeddedMusic,true);
+   assert.equal(createHash('sha256').update(await read(MUSIC[lockedMusic.id].path)).digest('hex'),master.assets.audio.sha256);
+   assert.equal(trackedFilmNeedsOverlay(master),true);
   }
  });
 }
@@ -184,14 +211,17 @@ test('the orange grove copies its plate and compositor into the Wedding Bells wo
  const paths=await stageTrackedFilmWorker(box,{master},{fetchImpl:localFetch});
  assert.ok(paths.includes('/vercel/sandbox/shared/video-personalization.mjs'));
  assert.ok(paths.includes('/vercel/sandbox/shared/music-seeds.json'));
+ for(const file of TRACKED_FILM_OVERLAY_CODE)assert.ok(paths.includes('/vercel/sandbox/'+file.sandbox),file.sandbox);
+ assert.ok(paths.includes('/vercel/sandbox/shared/wedding-jaya-mangalam-video.mjs'));
+ assert.ok(paths.includes('/vercel/sandbox/shared/engagement-video.mjs'));
  assert.ok(paths.includes('/vercel/sandbox/dist/video-render.html'));
  assert.ok(paths.includes('/vercel/sandbox/dist/tracked-film-render.js'));
  assert.ok(paths.includes('/vercel/sandbox/public/assets/video-masters/under-the-orange-tree-v1/plate-v1.mp4'));
  assert.equal(directLargeRejected,true);
- assert.equal(commands.length,1);
+ assert.deepEqual(commands.map(c=>c.cmd),['node','sh']);
  assert.ok(written.some(p=>p.endsWith('/plate-v1.mp4.part.000')));
  const urls=[];
- await assert.rejects(stageTrackedFilmWorker({writeFiles:async()=>{}},{master},{fetchImpl:async url=>{urls.push(url);return {ok:false,status:404};}}),/could not be copied/);
+ await assert.rejects(stageTrackedFilmWorker({writeFiles:async()=>{},runCommand:async()=>({exitCode:0})},{master},{fetchImpl:async url=>{urls.push(url);return {ok:false,status:404};}}),/could not be copied/);
  assert.ok(urls.some(url=>url.endsWith('/plate-v1.mp4')));
  const bells=[];
  assert.deepEqual(await stageTrackedFilmWorker({writeFiles:async files=>bells.push(...files)},{master:await loadVideoMaster('wedding-bells-v1')}),[]);
@@ -204,7 +234,9 @@ test('tracked board lettering follows linked poses without stretching on near-st
   if(!revisions[current].cleanPlate)continue;
   const master=await loadVideoMaster(definition.id,current);
   const surfaces=JSON.parse(await read(master.assets.surfaces.path));
-  if(!surfaces.scenes.some(s=>s.tracking&&s.inkSampling==='area'))continue;
+  // Measured board landmarks apply to tracked footage only. Native camera
+  // projections have their complete per-line geometry in the master itself.
+  if(!surfaces.scenes.some(s=>s.tracking&&s.inkSampling==='area'&&!s.fields.every(f=>f.quads)))continue;
   const specs=JSON.parse(await readFile(new URL('../scripts/tracking/'+definition.id+'.json',import.meta.url)));
   for(const scene of surfaces.scenes){
    const spec=specs[scene.id];
@@ -254,4 +286,73 @@ test('Temple shares Christmas pricing, locks its original soundtrack, and stages
  assert.equal(formatted.weddingTime,'7:15 a.m.');
  assert.equal(formatted.receptionDate,'2nd February 2027');
  assert.equal(formatted.receptionTime,'7:45 p.m. onwards');
+});
+
+test('Wedding-Jaya Mangalam keeps personal answers blank and puts the date only on the last card',async()=>{
+ const {id,form,defaults,example}=jayaMangalamDefinition;
+ const fields=form.steps.flatMap(step=>step.questions.map(q=>q.path));
+ assert.equal(fields.length,25);
+ assert.equal(new Set(fields).size,25);
+ assert.equal(form.steps.at(-1).id,'review');
+ assert.equal(form.steps.some(step=>step.id==='music'),false);
+ assert.equal(form.steps.find(step=>step.questions.some(q=>q.path==='weddingDate')).scene,'close');
+ const options={templateId:id,complete:true};
+ for(const key of ['bride','brideParents','groom','groomParents','weddingTime','venueName','venueName2','venueCity','venueState','lunchTime','weddingDate'])assert.equal(defaults[key],'',key);
+ for(const key of ['bride','groom','weddingDate','venueName','venueCity','weddingTime','lunchTime'])assert.throws(()=>normalizeVideoContent({...example,[key]:''},options));
+ const values=jayaMangalamText(normalizeVideoContent(example,options));
+ assert.deepEqual(fields.map(key=>values[key]),[
+  'Its our','WEDDING','THE BRIDE','MEERA','DAUGHTER OF','Lakshmi & Anand','THE GROOM','ARJUN','SON OF','Kavitha & Ravi',
+  'Wedding','CEREMONY','9:04 AM','The Venue','PADMA','MAHAL','Tirupati','ANDHRA PRADESH','Join us for','LUNCH','12 NOON',
+  'Save the','DATE','Sunday, 14 February 2027','We can’t wait to celebrate with you!'
+ ]);
+ const different=jayaMangalamText(normalizeVideoContent(trackedFilmEdits[id],options));
+ assert.equal(different.weddingDate,'Tuesday, 29 February 2028');
+ assert.equal(different.weddingTime,'7:45 AM');
+ assert.equal(different.lunchTime,'7:30 PM');
+ const words={weddingTime:'At sunrise',lunchTime:'After the ceremony',weddingDate:'This spring'};
+ assert.deepEqual(jayaMangalamText(words),words);
+ assert.equal(jayaMangalamText({...words,weddingDate:'2027-13-40'}).weddingDate,'2027-13-40');
+ const master=await loadVideoMaster(id);
+ assert.deepEqual(master.scenes.map(s=>s.reviewFrame),[83,185,310,438,575,725,879]);
+ const preview=await read('/assets/video-masters/'+id+'/'+master.catalog.preview);
+ assert.equal(createHash('sha256').update(preview).digest('hex'),'0c0feb27481ef0419aa3de6c65f3d4e1c9d86b281a56c7545748cfe5ffce7735');
+});
+
+test('the tracked worker boots in isolation with every shared import supplied by the overlay',async t=>{
+ // Keep the native dependencies in node_modules but do not give this isolated
+ // worker access to any shared module that the overlay did not actually write.
+ const root=await mkdtemp('.tracked-worker-');
+ t.after(()=>rm(root,{recursive:true,force:true}));
+ for(const file of ['scripts/render-personalized-video.mjs','server/video-personalise.mjs',
+  'server/video-scene-details.mjs','server/video-music.mjs','server/video-personalise-store.mjs',
+  'server/core.mjs','server/website-music.mjs','server/owner/store.mjs']){
+  await mkdir(join(root,dirname(file)),{recursive:true});
+  await copyFile(file,join(root,file));
+ }
+ const {id}=jayaMangalamDefinition;
+ const master={id,rendererVersion:'tracked-film-v1',assets:{}};
+ let started=false;
+ const box={
+  async writeFiles(files){
+   for(const file of files){
+    const local=join(root,file.path.slice('/vercel/sandbox/'.length));
+    await mkdir(dirname(local),{recursive:true});
+    await writeFile(local,file.content);
+   }
+  },
+  async runCommand({cmd,args}){
+   assert.equal(cmd,'node');
+   execFileSync(process.execPath,args,{cwd:root});
+   started=true;
+   return {exitCode:0};
+  }
+ };
+ await stageTrackedFilmWorker(box,{master},{fetchImpl:async()=>{
+  assert.ok(started);
+  return {ok:true,arrayBuffer:async()=>Buffer.from('test bundle')};
+ }});
+ const templates=[...TRACKED_FILMS.map(f=>f.definition.id),'film-engagement-v1'];
+ const definitions=await import('../'+root+'/shared/video-personalization.mjs');
+ for(const name of templates)assert.equal(definitions.videoDefinition(name).id,name);
+ await assert.rejects(stageTrackedFilmWorker({...box,runCommand:async()=>({exitCode:1})},{master},{fetchImpl:()=>assert.fail('Asset fetched before startup')}),/could not load its modules/);
 });

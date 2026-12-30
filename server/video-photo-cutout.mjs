@@ -6,7 +6,7 @@ import {uploadReference} from '../shared/scene-uploads.mjs';
 import {videoDefinition} from '../shared/video-personalization.mjs';
 import {HttpError} from './core.mjs';
 import {hash} from './video-personalise-store.mjs';
-import {replicateProvider} from './video-character-provider.mjs';
+import {replicateProvider,sceneGenerationInput} from './video-character-provider.mjs';
 import {oneClickPortraits} from './video-scene-identities.mjs';
 import {encodeReviewPreview} from './video-review-preview.mjs';
 
@@ -38,13 +38,17 @@ export async function photoCutout(store,media,{start=false,retryFailed=true,sour
    }else if(!directPortraits)image='data:'+m.contentType+';base64,'+(original||await store.bytes(m.key)).toString('base64');
    const hook=callback(m.id,job.attempt);
    const inputs=directPortraits?await oneClickPortraits(store,m):[image];
+   let sampleSize;
    if(m.sceneGeneration?.sample){
     const sample=m.sceneGeneration.sample;
     const type=sample.endsWith('.webp')?'image/webp':/\.jpe?g$/i.test(sample)?'image/jpeg':'image/png';
-    inputs.unshift('data:'+type+';base64,'+(await readFile('public'+sample)).toString('base64'));
+    const bytes=await readFile('public'+sample);
+    if(m.sceneGeneration.model)sampleSize=await sharp(bytes).metadata();
+    inputs.unshift('data:'+type+';base64,'+bytes.toString('base64'));
    }
+   const input=m.sceneGeneration&&!createPrediction?sceneGenerationInput(m.sceneGeneration,inputs,!!m.characterSheet,sampleSize):null;
    submitting=true;
-   const prediction=createPrediction?await createPrediction(image,hook):m.sceneGeneration?await provider.create({input_images:inputs,prompt:m.sceneGeneration.prompt,quality:m.characterSheet?'high':'low',complexity:'low',aspect_ratio:m.characterSheet?'3:2':'auto',background:'transparent',output_format:'png',number_of_images:1},hook,false):await provider.removeBackground(image,hook);
+   const prediction=createPrediction?await createPrediction(image,hook):input?await provider.create(input,hook,false,m.sceneGeneration.model):await provider.removeBackground(image,hook);
    await setPrediction(store,recordKey,job.attempt,prediction.id);
   }catch(error){
    if(m.sceneGeneration&&submitting&&error.status===429){

@@ -256,6 +256,7 @@ export default {
     }
   },
   "videos": {
+    "film-engagement-v1": {"poster":"/assets/catalog-previews/engagement-v1/poster.webp","preview":"/assets/catalog-previews/engagement-v1/preview.mp4"},
     "film-lotus-courtyard-v1": {"poster":"/assets/catalog-previews/lotus-courtyard-v1/poster-640.webp","posters":{"320":"/assets/catalog-previews/lotus-courtyard-v1/poster-320.webp","640":"/assets/catalog-previews/lotus-courtyard-v1/poster-640.webp","960":"/assets/catalog-previews/lotus-courtyard-v1/poster-960.webp"},"preview":"/assets/catalog-previews/lotus-courtyard-v1/preview.mp4","version":1},
     "temple-v1": {
       "preview": "/assets/catalog-previews/temple-v3/temple-v1.mp4",

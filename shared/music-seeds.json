@@ -51,6 +51,19 @@
     "revision": 0
   },
   {
+    "id": "wedding-jaya-mangalam-original",
+    "title": "Wedding-Jaya Mangalam — original sound effects",
+    "artist": "FindMyInvite",
+    "mood": "Golden wedding film",
+    "duration": 31.2,
+    "asset": "/assets/music-library/wedding-jaya-mangalam-original.m4a",
+    "license": "Original production audio",
+    "credit": "Chimes, air and silk effects from the approved Wedding-Jaya Mangalam film.",
+    "status": "ready",
+    "archived": false,
+    "revision": 0
+  },
+  {
     "id": "heartwarming",
     "title": "Heartwarming",
     "artist": "Kevin MacLeod",

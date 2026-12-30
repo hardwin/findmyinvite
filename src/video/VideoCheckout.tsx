@@ -3,7 +3,7 @@ import {ClearableField} from '../templates/ClearableField';
 import {useState} from 'react';
 import type {VideoPurchase} from './checkout';
 import {videoQuote,videoOffer} from '../../shared/video-pricing.mjs';
-import {OfferCountdown,useBlackFridayOffer} from './BlackFridayOffer';
+import {OfferCountdown,useVideoOffer} from './BlackFridayOffer';
 type Props={templateId:string;purchase:VideoPurchase|null;busy:boolean;onApply:(code:string)=>Promise<void>};
 export function VideoPromo({code,setCode,busy,onApply}:{code:string;setCode:(value:string)=>void;busy:boolean;onApply:()=>void}){
  return <details className="vp-promo-details"><summary>Have a promo code?</summary>
@@ -18,7 +18,7 @@ export function VideoPromo({code,setCode,busy,onApply}:{code:string;setCode:(val
 }
 export function VideoCheckout({templateId,purchase,busy,onApply}:Props){
  const [code,setCode]=useState('');
- const campaign=useBlackFridayOffer(templateId);
+ const campaign=useVideoOffer(templateId);
  if(purchase?.unlocked||videoQuote(templateId).totalPaise===0)return null;
  const quote=purchase?purchase.quote:videoQuote(templateId),offer=campaign??videoOffer(templateId);
  const money=(paise:number)=>'₹'+(paise/100).toLocaleString('en-IN',{maximumFractionDigits:2});

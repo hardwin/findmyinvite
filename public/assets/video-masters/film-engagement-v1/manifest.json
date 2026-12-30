@@ -1,0 +1,90 @@
+{
+  "id": "film-engagement-v1",
+  "version": 1,
+  "rendererVersion": "scene-film-v1",
+  "sceneDesign": "engagement-v1",
+  "kind": "page",
+  "output": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "frames": 890,
+    "duration": 29.666666666666668
+  },
+  "scenes": [
+    {
+      "id": "opening",
+      "name": "Ganesha and invitation",
+      "start": 0,
+      "end": 104,
+      "reviewFrame": 65,
+      "layers": []
+    },
+    {
+      "id": "bride",
+      "name": "Bride",
+      "start": 104,
+      "end": 224,
+      "reviewFrame": 162,
+      "layers": []
+    },
+    {
+      "id": "groom",
+      "name": "Groom",
+      "start": 224,
+      "end": 344,
+      "reviewFrame": 284,
+      "layers": []
+    },
+    {
+      "id": "ceremony",
+      "name": "Ceremony",
+      "start": 344,
+      "end": 524,
+      "reviewFrame": 434,
+      "layers": []
+    },
+    {
+      "id": "venue",
+      "name": "Venue",
+      "start": 524,
+      "end": 704,
+      "reviewFrame": 613,
+      "layers": []
+    },
+    {
+      "id": "closing",
+      "name": "Save the date",
+      "start": 704,
+      "end": 890,
+      "reviewFrame": 828,
+      "layers": []
+    }
+  ],
+  "assets": {
+    "sceneBundle": {
+      "path": "/assets/video-masters/film-engagement-v1/asset-index.json",
+      "sha256": "09c0e5f55db04a2b2124809b09c61ca045d97de8586120d7a1612dd0f6eb6cfa"
+    }
+  },
+  "release": {
+    "approved": true,
+    "rendererVersion": "scene-film-v1",
+    "proofs": {
+      "default": "5d0e155cbabea6c505ba77e04d5fd5379db76008cb179f0f027592e8001ae7de",
+      "personalized": "765eaad693eb6929eb9a897ece72c40016b321a51bb2d031f9ea009cbc8cca27"
+    },
+    "cloudVerified": true,
+    "verification": {
+      "defaultProofKind": "full-cloud-mp4",
+      "personalizedProofKind": "full-cloud-mp4",
+      "frames": 890,
+      "audioStreams": 0
+    }
+  },
+  "sceneFrame": "/assets/video-scenes/engagement-v1/frame.html",
+  "catalog": {
+    "poster": "../../catalog-previews/engagement-v1/poster.webp",
+    "preview": "../../catalog-previews/engagement-v1/preview.mp4"
+  }
+}

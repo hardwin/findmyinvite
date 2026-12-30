@@ -4,10 +4,8 @@ import seeds from './music-seeds.json' with {type:'json'};
 import {validMusicId,oonjalRecordingId} from './music-selection.mjs';
 import {TEMPLE_ID,TEMPLE_FORM,TEMPLE_DEFAULTS} from './temple-video.mjs';
 import {catalogVideo} from './video-catalog.mjs';
-import {trackedFilm,assertTrackedMaster} from './tracked-films.mjs';
+import {trackedFilm,assertTrackedMaster,TRACKED_FILMS} from './tracked-films.mjs';
 import {ANBIL_AVAN_ID,ANBIL_AVAN_MUSIC_ID,isAnbilAvanMaster} from './anbil-avan-video.mjs';
-import {ORANGE_TREE_MUSIC_ID} from './under-the-orange-tree-video.mjs';
-import {TEMPLE_FILM_MUSIC_ID} from './temple-film-video.mjs';
 
 export const VIDEO_ID='kerala-christian-v1';
 export const LAYER_ORDER=Object.freeze(['background','characters','boards','text','petals']);
@@ -42,7 +40,9 @@ export function videoDefinition(id=DEFAULT_VIDEO_ID,masterVersion){
  if(id===VIDEO_ID)return {id,form:VIDEO_FORM,defaults:VIDEO_DEFAULTS,name:'Kerala Christian Wedding',collection:'THE KERALA CHRISTIAN COLLECTION',description:'A sunlit church, your favourite people, and words that are entirely yours.',filename:'christian-wedding.mp4'};
  throw Error('This video template is unavailable.');
 }
-const seedMusic=Object.fromEntries(seeds.map(t=>[t.id,{path:t.asset,label:t.title,credit:t.credit+(['wedding-bells-original',ANBIL_AVAN_MUSIC_ID,ORANGE_TREE_MUSIC_ID,TEMPLE_FILM_MUSIC_ID].includes(t.id)?'':' Trimmed and faded for this invitation.'),license:t.licenseUrl}]));
+const originalAudioIds=new Set(['wedding-bells-original',ANBIL_AVAN_MUSIC_ID,
+ ...TRACKED_FILMS.filter(f=>f.definition.lockedMusic?.mode==='library').map(f=>f.definition.lockedMusic.id)]);
+const seedMusic=Object.fromEntries(seeds.map(t=>[t.id,{path:t.asset,label:t.title,credit:t.credit+(originalAudioIds.has(t.id)?'':' Trimmed and faded for this invitation.'),license:t.licenseUrl}]));
 export const MUSIC={...seedMusic,canon:seedMusic['canon-in-d']};
 /** @param {object} input @param {{complete?:boolean,templateId?:string,masterVersion?:number,sceneChecks?:Record<string,string>}} options */
 export function normalizeVideoContent(input,{complete=false,templateId=VIDEO_ID,masterVersion,sceneChecks}={}){
@@ -61,7 +61,11 @@ export function normalizeVideoContent(input,{complete=false,templateId=VIDEO_ID,
  const catalog=catalogVideo(templateId),characterSet=!!definition.characterProfile;
  // Character layers come from reviewed legacy sets or transparent scene uploads.
  const modes=characterSet?['prepared','cutout']:catalog?['frame','cutout']:['cutout','frame','prepared'];
- for(const slot of catalog?definition.photoSlots.map(p=>p.slot):PHOTO_SLOTS){const p=input.photos?.[slot];if(!p)continue;if(!/^[a-f0-9-]{36}$/.test(p.id||'')||!modes.includes(p.mode)||p.confirmed!==true)throw Error('Confirm the '+slot+' photo presentation.');out.photos[slot]={id:p.id,mode:p.mode,confirmed:true};}
+ for(const {slot,authoredLayer} of catalog?definition.photoSlots:PHOTO_SLOTS.map(slot=>({slot}))){
+  const p=input.photos?.[slot];if(!p)continue;
+  if(!/^[a-f0-9-]{36}$/.test(p.id||'')||!modes.includes(p.mode)||(authoredLayer&&p.mode!=='cutout')||p.confirmed!==true)throw Error('Confirm the '+slot+' photo presentation.');
+  out.photos[slot]={id:p.id,mode:p.mode,confirmed:true};
+ }
  // One approved set covers every scene; otherwise the original illustrations remain.
  if(complete&&characterSet&&Object.keys(out.photos).length&&definition.photoSlots.some(({slot})=>!out.photos[slot]&&sceneChecks?.[slot]!=='studio'))throw Error('Use every character from one approved set, or the original illustrations.');
  const music=definition===designerOonjal?fixedRecording:definition.lockedMusic||input.music||{mode:'none'};
@@ -97,6 +101,9 @@ export function assertMaster(m,{released=false}={}){
  if(m?.rendererVersion==='tracked-film-v1')return assertTrackedMaster(m,released);
  if(m?.rendererVersion==='scene-film-v1'){
   const definition=catalogVideo(m.id),o=m.output;
+  const player=definition?.scenePlayer;
+  const embedded=!!player && player.frame===m.sceneFrame && ['width','height','fps','frames','duration'].every(key=>o?.[key]===player.output[key]);
+  if(player&&!embedded)throw Error('Unexpected scene player or timeline.');
   const correctedOonjal=m.assetRevision===2;
   const wereNext=m.id==='film-were-next-v1'&&m.version===1&&m.sceneFrame==='/assets/video-scenes/were-next-v1/frame.html'&&o?.fps===30&&o.frames===300&&o.duration===10;
   if(m.id==='film-were-next-v1'&&!wereNext)throw Error('Unsupported We\u2019re Next master.');
@@ -106,14 +113,14 @@ export function assertMaster(m,{released=false}={}){
   if(m.id===LOTUS_ID&&!lotus)throw Error('Unsupported Lotus Courtyard master.');
   if(m.id===ANBIL_AVAN_ID&&!anbilAvan)throw Error('Unsupported Anbil Avan master.');
   const designerPlate=m.id==='film-oonjal-v1'&&m.version===3&&m.sceneFrame===('/assets/video-scenes/oonjal-v3/'+(correctedOonjal?'frame-r2.html':'frame.html'))&&o?.frames===828;
-  if(!definition||definition.design!==m.sceneDesign||(m.version!==1&&!designerPlate)||(!lotus&&(o?.width!==720||o.height!==1280))||(!wereNext&&!anbilAvan&&!lotus&&o.fps!==24)||!Number.isSafeInteger(o.frames)||o.frames<24||o.frames>14400||Math.abs(o.duration-o.frames/o.fps)>0.00001)throw Error('Unsupported scene master.');
+  if(!definition||definition.design!==m.sceneDesign||(m.version!==1&&!designerPlate)||(!embedded&&!lotus&&(o?.width!==720||o.height!==1280))||(!embedded&&!wereNext&&!anbilAvan&&!lotus&&o.fps!==24)||!Number.isSafeInteger(o.frames)||o.frames<24||o.frames>14400||Math.abs(o.duration-o.frames/o.fps)>0.00001)throw Error('Unsupported scene master.');
   if(!m.scenes?.length||m.scenes.some(s=>!Number.isInteger(s.start)||!Number.isInteger(s.end)||s.end<=s.start||s.end>o.frames))throw Error('Invalid scene timeline.');
   const revisedTiles=m.id==='film-tiles-v1'&&m.assetRevision===2&&m.sceneFrame==='/assets/video-scenes/tiles-v2/frame.html';
   const expectedIndex='/assets/video-masters/'+m.id+'/asset-index'+(designerPlate?(correctedOonjal?'-v3-r2':'-v3'):revisedTiles?'-v2':'')+'.json';
-  if(m.sceneFrame&&!revisedTiles&&!designerPlate&&!wereNext&&!anbilAvan&&!lotus)throw Error('Unsupported scene frame.');
+  if(m.sceneFrame&&!embedded&&!revisedTiles&&!designerPlate&&!wereNext&&!anbilAvan&&!lotus)throw Error('Unsupported scene frame.');
   if(released&&(!m.release?.approved||!['default','personalized'].every(k=>/^[a-f0-9]{64}$/.test(m.release?.proofs?.[k]||''))||m.release.rendererVersion!==m.rendererVersion||m.assets?.sceneBundle?.path!==expectedIndex||!/^[a-f0-9]{64}$/.test(m.assets?.sceneBundle?.sha256||'')))throw Error('This template is still being prepared.');
   // A new render profile additionally requires a qualified cloud worker proof.
-  if(released&&(anbilAvan||lotus)&&m.release.cloudVerified!==true)throw Error('This template is still being prepared.');
+  if(released&&(anbilAvan||lotus||player?.workerSnapshotEnv)&&m.release.cloudVerified!==true)throw Error('This template is still being prepared.');
   return m;
  }
  if(![VIDEO_ID,TEMPLE_ID].includes(m?.id)||(m.id===TEMPLE_ID?![1,2,3].includes(m.version):m.version!==1)||JSON.stringify(m.layerOrder)!==JSON.stringify(LAYER_ORDER)||JSON.stringify(m.output)!==JSON.stringify(VIDEO_OUTPUT))throw Error('Unsupported video master.');

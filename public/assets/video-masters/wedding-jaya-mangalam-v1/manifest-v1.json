@@ -1,0 +1,136 @@
+{
+  "id": "wedding-jaya-mangalam-v1",
+  "version": 1,
+  "rendererVersion": "tracked-film-v1",
+  "output": {
+    "width": 720,
+    "height": 1280,
+    "fps": 30,
+    "frames": 936,
+    "duration": 31.2
+  },
+  "layerOrder": [
+    "background",
+    "text"
+  ],
+  "assets": {
+    "background": {
+      "path": "/assets/video-masters/wedding-jaya-mangalam-v1/plate-v1.mp4",
+      "kind": "video",
+      "sha256": "ec7e1ac8aef28a20ce3958201f023468e37f0a8146bf934eb4b458646d775897"
+    },
+    "restoration": {
+      "path": "/assets/video-masters/wedding-jaya-mangalam-v1/visibility-v1.mp4",
+      "kind": "video",
+      "sha256": "e5320d4d7beb4fe45c59006049bb10cf5a825f4224fa6a63c28141ee144d3855"
+    },
+    "surfaces": {
+      "path": "/assets/video-masters/wedding-jaya-mangalam-v1/surfaces-v1.json",
+      "kind": "data",
+      "sha256": "bb8a02ff7b825a9db5d7a219d20fe83c59cf4fce795d575f61a5ca841b4a295f"
+    },
+    "audio": {
+      "path": "/assets/video-masters/wedding-jaya-mangalam-v1/original-audio.m4a",
+      "kind": "audio",
+      "sha256": "4b6558bbe6deb6ab50cc4c62c8071b24911d42e9b73a39d07e27209c99bf1bdd"
+    },
+    "Ballet": {
+      "path": "/assets/video-masters/wedding-jaya-mangalam-v1/Ballet.woff2",
+      "kind": "font",
+      "sha256": "7154416f2c9dcfc4eb0da50b153d0b03ca691bcfe71a0085ca8380706053606d"
+    },
+    "Bodoni": {
+      "path": "/assets/video-masters/wedding-jaya-mangalam-v1/Bodoni.woff2",
+      "kind": "font",
+      "sha256": "982aa28990c893fd0a0be97e02c7c5ed3172a032cac0b43ad4b8e8d8a1206bed"
+    },
+    "NotoSerifMalayalam": {
+      "path": "/assets/video-masters/wedding-jaya-mangalam-v1/NotoSerifMalayalam.woff2",
+      "kind": "font",
+      "sha256": "201c4862d1edbd73d32afb94ca57ce5a67ad5729f3408bc6b9d5f608505a5375"
+    }
+  },
+  "scenes": [
+    {
+      "id": "cover",
+      "name": "Opening",
+      "start": 0,
+      "end": 128,
+      "reviewFrame": 83,
+      "layers": []
+    },
+    {
+      "id": "bride",
+      "name": "Bride",
+      "start": 128,
+      "end": 248,
+      "reviewFrame": 185,
+      "layers": []
+    },
+    {
+      "id": "groom",
+      "name": "Groom",
+      "start": 248,
+      "end": 368,
+      "reviewFrame": 310,
+      "layers": []
+    },
+    {
+      "id": "ceremony",
+      "name": "Wedding ceremony",
+      "start": 368,
+      "end": 518,
+      "reviewFrame": 438,
+      "layers": []
+    },
+    {
+      "id": "venue",
+      "name": "Wedding venue",
+      "start": 518,
+      "end": 653,
+      "reviewFrame": 575,
+      "layers": []
+    },
+    {
+      "id": "lunch",
+      "name": "Lunch",
+      "start": 653,
+      "end": 788,
+      "reviewFrame": 725,
+      "layers": []
+    },
+    {
+      "id": "close",
+      "name": "Save the date",
+      "start": 788,
+      "end": 936,
+      "reviewFrame": 879,
+      "layers": []
+    }
+  ],
+  "cleanTextRanges": [
+    {
+      "start": 0,
+      "end": 936
+    }
+  ],
+  "release": {
+    "approved": false,
+    "status": "in-review",
+    "rendererVersion": "tracked-film-v1",
+    "cloudVerified": false,
+    "proofs": {},
+    "approvedAt": "2026-12-30T10:42:41.000Z",
+    "approval": "Owner locked V27 and requested publication as Wedding-Jaya Mangalam.",
+    "knownLimitations": [
+      "The design keeps the original couple and wardrobe. Only text is personalized.",
+      "The audio is the approved sound effects mix.",
+      "Both proofs use the tracked-film cloud worker code in a Cloud build environment. No paid checkout was performed.",
+      "Physical device playback has not been tested."
+    ]
+  },
+  "catalog": {
+    "poster": "poster-v1.jpg",
+    "preview": "catalog-preview-v1.mp4"
+  }
+}
