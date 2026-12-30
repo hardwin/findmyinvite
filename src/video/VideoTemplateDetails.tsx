@@ -33,7 +33,9 @@ export default function VideoTemplateDetails({entry}:{entry:VideoEntry}){
     <a className="di-button di-product-cta" href={editorHref}>Fill in your details <ArrowUpRight size={18}/></a>
     </>}
     <TemplateShare name={entry.name} detailsHref={templateDetailsPath(entry.id,'video')}/>
-    <p className="di-muted">{entry.previewOnly?'Tap Play to watch the silent sample.':'Add your names and wedding date. Original film is included; adding faces is optional.'}</p>
+    <p className="di-muted">{entry.previewOnly?'Tap Play to watch the silent sample.'
+     :entry.hasPhotoOptions?'Add your names and event details. You can also personalise the faces.'
+     :'Personalise the wording in each scene. The couple and artwork stay as shown.'}</p>
    </div>
   </section>
  </>;

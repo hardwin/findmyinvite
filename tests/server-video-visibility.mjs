@@ -70,12 +70,15 @@ test('HTTP boundaries hide new designs while preserving existing work and operat
    const engagement=r.body.templates.find(row=>row.id==='film-engagement-v1');
    assert.equal(engagement.name,'Meera & Arjun Engagement');
    assert.equal(engagement.embeddedMusic,false);
+   assert.equal(engagement.hasPhotoOptions,true);
    assert.equal(engagement.preview,'/assets/catalog-previews/engagement-v1/preview.mp4');
    assert.equal(engagement.amount,58882);
    const jaya=r.body.templates.find(row=>row.id==='wedding-jaya-mangalam-v1');
    assert.equal(jaya.name,'Wedding-Jaya Mangalam');
    assert.equal(jaya.previewOnly,undefined);
    assert.equal(jaya.embeddedMusic,true);
+   assert.equal(jaya.hasPhotoOptions,false);
+   assert.equal(temple.hasPhotoOptions,false);
    assert.equal(jaya.amount,58882);
    assert.equal(jaya.duration,31.2);
    assert.equal(jaya.preview,'/assets/video-masters/wedding-jaya-mangalam-v1/catalog-preview-v1.mp4');

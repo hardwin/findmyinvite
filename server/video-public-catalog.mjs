@@ -27,7 +27,8 @@ export async function videoPublicCatalog({includeHidden=false,env=process.env,mu
   if(!c.ready)return null;
   const music=c.defaults.music.mode==='library'?c.musicTracks.find(t=>t.id===c.defaults.music.id):null,base='/assets/video-masters/'+id+'/';
   const preview=previewMedia.videos[id]?.preview||base+(c.master.catalog?.preview||'catalog-preview-v2.mp4');
-  return {id,name:c.name,music,duration:c.master.output.duration,poster:base+(c.master.catalog?.poster||'poster.jpg'),preview,...(c.master.catalog?.posters?{posters:Object.fromEntries(Object.entries(c.master.catalog.posters).map(([w,file])=>[w,base+file]))}:{}),...previewMedia.videos[id],...catalogPreviewPlayback(id,preview,music),...videoPrice(env,id)};
+  return {id,name:c.name,music,hasPhotoOptions:c.photoSlots?.length!==0,
+   duration:c.master.output.duration,poster:base+(c.master.catalog?.poster||'poster.jpg'),preview,...(c.master.catalog?.posters?{posters:Object.fromEntries(Object.entries(c.master.catalog.posters).map(([w,file])=>[w,base+file]))}:{}),...previewMedia.videos[id],...catalogPreviewPlayback(id,preview,music),...videoPrice(env,id)};
  }));
  const templates=results.filter(r=>r.status==='fulfilled'&&r.value).map(r=>r.value);
  return {templates:await identify(templates,'video'),musicUnavailable};
