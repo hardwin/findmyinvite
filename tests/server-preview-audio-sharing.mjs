@@ -31,6 +31,24 @@ test('Wedding Bells uses either embedded original audio or a silent film with se
  assert.equal(catalogPreviewPlayback('film-anbil-avan-v1','/future-cut.mp4',null).mobilePreview,undefined);
  assert.equal(catalogPreviewPlayback('temple-v1','/silent.mp4',{id:'track'}).embeddedMusic,false);
 });
+test('a 31.3 s library track covers the 31.2 s film once; a shorter track loops',()=>{
+ const film=31.2;
+ function player(duration){
+  let stamp=0,time=0,position=0;
+  const audio=new EventTarget();Object.assign(audio,{paused:true,readyState:4,duration,seeking:false,playbackRate:1,volume:1,loop:false,play(){this.paused=false;return Promise.resolve();},pause(){this.paused=true;}});
+  Object.defineProperty(audio,'currentTime',{get:()=>position,set:value=>{position=value;}});
+  const ctrl=createPreviewAudio(audio,{clock:()=>({time,running:true,buffering:false}),duration:film,now:()=>stamp});
+  return {audio,ctrl,seek(value){time=value;stamp+=1500;ctrl.sync();}};
+ }
+ const long=player(31.27);long.ctrl.start();long.seek(31.1);assert.ok(Math.abs(long.audio.currentTime-31.1)<.001);assert.equal(long.audio.loop,true);long.ctrl.dispose();
+ const short=player(15);short.ctrl.start();short.seek(16.2);assert.ok(Math.abs(short.audio.currentTime-1.2)<.001);assert.equal(short.audio.loop,true);short.ctrl.dispose();
+});
+test('Wedding-Jaya Mangalam overlays the assigned soundtrack and mutes the preview MP4',()=>{
+ const preview='/assets/video-masters/wedding-jaya-mangalam-v1/catalog-preview-v1.mp4';
+ for(const music of [null,{id:'wedding-jaya-mangalam-original'},{id:'assigned-track'}]){
+  assert.deepEqual(catalogPreviewPlayback('wedding-jaya-mangalam-v1',preview,music),{preview,embeddedMusic:false,mutePreviewAudio:true});
+ }
+});
 test('shared links are public details pages for each kind, never draft or editor routes',()=>{
  for(const kind of ['video','website']){const path=templateDetailsPath('a & b',kind,'ta'),url=templateShareUrl(path+'&draft=secret&version=private');assert.ok(url.startsWith('https://findmyinvite.com/templates?'));assert.equal(new URL(url).searchParams.get('product'),'a & b');assert.equal(new URL(url).searchParams.get('lang'),'ta');assert.ok(!url.includes('secret'));assert.equal(new URL(whatsappTemplateUrl('Wedding Bells',url)).searchParams.get('text'),'Wedding Bells · FindMyInvite\n'+url);}
  assert.throws(()=>templateShareUrl('/video-personalise?draft=private'));

@@ -100,7 +100,7 @@ export const jayaMangalamDefinition={
  filename:'wedding-jaya-mangalam.mp4',rendererVersion:'tracked-film-v1',form,defaults,photoSlots,
  artDirection,identityPrompts:{bride:identityStudy('bride'),groom:identityStudy('groom')},
  sceneGenerationModel:'google/nano-banana-3',photoFees:{oneclick:39900},
- lockedMusic:JAYA_MANGALAM_MUSIC,musicLabel:'Wedding-Jaya Mangalam — original sound effects',
+ musicLabel:'Wedding-Jaya Mangalam — original sound effects',
  example:{...defaults,
   bride:'MEERA',brideParents:'Lakshmi & Anand',groom:'ARJUN',groomParents:'Kavitha & Ravi',
   weddingTime:'09:04',venueName:'PADMA',venueName2:'MAHAL',venueCity:'Tirupati',venueState:'ANDHRA PRADESH',

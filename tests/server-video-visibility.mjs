@@ -76,7 +76,9 @@ test('HTTP boundaries hide new designs while preserving existing work and operat
    const jaya=r.body.templates.find(row=>row.id==='wedding-jaya-mangalam-v1');
    assert.equal(jaya.name,'Wedding-Jaya Mangalam');
    assert.equal(jaya.previewOnly,undefined);
-   assert.equal(jaya.embeddedMusic,true);
+   assert.equal(jaya.embeddedMusic,false);
+   assert.equal(jaya.mutePreviewAudio,true);
+   assert.equal(jaya.music.id,'wedding-jaya-mangalam-original');
    assert.equal(jaya.hasPhotoOptions,true);
    assert.equal(temple.hasPhotoOptions,false);
    assert.equal(jaya.amount,58882);

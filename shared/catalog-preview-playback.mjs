@@ -1,4 +1,5 @@
 import {trackedFilm} from './tracked-films.mjs';
+import {JAYA_MANGALAM_ID} from './wedding-jaya-mangalam-video.mjs';
 
 // Each mobile encode belongs to one approved cut, including its soundtrack.
 const mobilePreviews = new Map([
@@ -11,6 +12,8 @@ const mobilePreviews = new Map([
 export function catalogPreviewPlayback(id,preview,music){
  if(id==='wedding-bells-v1'&&music?.id!=='wedding-bells-original')
   return {preview:'/assets/video-masters/wedding-bells-v1/catalog-preview-tracked-silent-v1.mp4',embeddedMusic:false};
+ // Preview MP4 keeps the approved SFX. Mute it and overlay the CMS soundtrack.
+ if(id===JAYA_MANGALAM_ID)return {preview,embeddedMusic:false,mutePreviewAudio:true};
  const embeddedMusic=trackedFilm(id)?.definition.lockedMusic?.mode==='library'||
   ['wedding-bells-v1','film-oonjal-v1','film-were-next-v1','film-anbil-avan-v1','film-lotus-courtyard-v1'].includes(id);
  const mobile=embeddedMusic&&mobilePreviews.get(preview);

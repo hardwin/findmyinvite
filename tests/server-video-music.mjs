@@ -19,6 +19,12 @@ test('source-silent websites keep silence; other defaults and legacy aliases rem
  assert.equal(defaultWebsiteMusicId('golden-hour'),'heartwarming');
  assert.equal(libraryMusicUrl('canon'),'/api/music?id=canon-in-d');assert.equal(MUSIC.canon,MUSIC['canon-in-d']);
 });
+test('Wedding-Jaya Mangalam defaults to original SFX until a CMS assignment is present',async()=>{
+ const original={id:'wedding-jaya-mangalam-original'};
+ assert.deepEqual(videoDefaultMusic('wedding-jaya-mangalam-v1',{tracks:[],assignments:[]}),{mode:'library',id:'wedding-jaya-mangalam-original'});
+ assert.deepEqual(videoDefaultMusic('wedding-jaya-mangalam-v1',{tracks:[original,{id:'heartwarming'}],assignments:[{id:'wedding-jaya-mangalam-v1',trackId:'heartwarming'}]}),{mode:'library',id:'heartwarming'});
+ assert.deepEqual(videoDefaultMusic('under-the-orange-tree-v1',{tracks:[{id:'heartwarming'}],assignments:[{id:'under-the-orange-tree-v1',trackId:'heartwarming'}]}).id,'under-the-orange-tree-original');
+});
 test('video assignments use the same active library as websites and preserve existing selections',async()=>{
  await save('music-assignment','film-drive-v1',{trackId:'canon-in-d'},0);
  const catalog=await videoMusicCatalog(),config=await videoConfig({VIDEO_PERSONALISE_ENABLED:'1'},'film-drive-v1',catalog);
