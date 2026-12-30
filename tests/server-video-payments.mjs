@@ -135,10 +135,13 @@ for(const tid of ['film-engagement-v1','wedding-jaya-mangalam-v1'])test(tid+' ch
  const payment=f.captured(order,{amount:58882});
  assert.equal((await f.service.verify(owner,id,tid,f.response(payment))).unlocked,true);
 });
-test('the expired engagement offer and its photo upgrade do not apply to other designs',()=>{
+test('Jaya and Engagement share photo pricing, but only Engagement had the launch offer',()=>{
  assert.equal(videoOffer('film-engagement-v1',ENGAGEMENT_OFFER_END-1).originalPaise,169900);
  assert.equal(videoOffer('wedding-jaya-mangalam-v1',ENGAGEMENT_OFFER_END-1).originalPaise,0);
- assert.equal(videoQuote('film-engagement-v1',ENGAGEMENT_OFFER_END,'oneclick').totalPaise,105964);
+ for(const tid of ['film-engagement-v1','wedding-jaya-mangalam-v1']){
+  assert.equal(videoQuote(tid,ENGAGEMENT_OFFER_END,'diy').totalPaise,70564);
+  assert.equal(videoQuote(tid,ENGAGEMENT_OFFER_END,'oneclick').totalPaise,105964);
+ }
 });
 for(const {definition,offer} of TRACKED_FILMS)if(offer==='christmas')test(definition.name+' advertises the Christmas offer and charges ₹699 plus GST',async()=>{
  const f=fixture(),id=randomUUID(),tid=definition.id;
@@ -203,7 +206,7 @@ test('paid video sessions reach the ordered funnel only after discovery, with on
  assert.equal(await get('order-context',promo.invitationId),null);
 });
 test('only a verified purchase of the chosen photo plan opens that workflow',async()=>{
- for(const tid of ['temple-v1','film-anbil-avan-v1'])for(const plan of ['diy','oneclick']){
+ for(const tid of ['temple-v1','film-anbil-avan-v1',...TRACKED_FILMS.filter(f=>f.definition.photoSlots.length).map(f=>f.definition.id)])for(const plan of ['diy','oneclick']){
   const f=fixture(BLACK_FRIDAY_END),id=randomUUID(),otherPlan=plan==='diy'?'oneclick':'diy';
   const order=await f.service.order(owner,id,tid,plan);
   assert.equal(order.amount,videoQuote(tid,BLACK_FRIDAY_END,plan).totalPaise);

@@ -1,3 +1,4 @@
+import {loadTrackedPortraits} from './tracked-portraits.mjs';
 import * as THREE from 'three';
 import {trackedFilm,cleanFrame,layerVisibility} from '../../shared/tracked-films.mjs';
 import {trackAt} from '../../shared/video-personalization.mjs';
@@ -23,6 +24,7 @@ const inkFragment=`uniform sampler2D packed;uniform sampler2D lettering;
  uniform float focus;uniform float edge;uniform float feather;
  #ifdef KINETIC_INK
   uniform float defocus;
+  uniform bool personalLayer;
  #endif
  varying vec2 fieldUv;varying vec2 screenUv;
  void main(){
@@ -45,6 +47,9 @@ const inkFragment=`uniform sampler2D packed;uniform sampler2D lettering;
    vec4 c=texture2D(lettering,fieldUv);
   #endif
   float front=texture2D(packed,vec2(.5+screenUv.x*.5,screenUv.y)).r;
+  #ifdef KINETIC_INK
+   if(personalLayer)front=1.;
+  #endif
   float written=1.0-smoothstep(edge-feather,edge+feather,fieldUv.x);
   gl_FragColor=vec4(c.rgb,c.a*front*written*focus);
  }`;
@@ -54,7 +59,7 @@ async function seek(video,time){if(Math.abs(video.currentTime-time)<.0001&&video
 
 export class TrackedFilmCompositor {
  constructor(target){this.target=target;this.disposed=false;this.loaded=false;this.fonts=[];this.videos=[];this.meshes=[];this.textures=[];}
- async load(master,content,{resolveAsset=p=>p,externalBackground=false}={}){
+ async load(master,content,{resolveAsset=p=>p,externalBackground=false,photos={}}={}){
   this.master=master;this.content=content;this.resolveAsset=resolveAsset;this.externalBackground=externalBackground;
   const data=await fetch(resolveAsset(master.assets.surfaces.path)).then(r=>{if(!r.ok)throw Error('The invitation surfaces could not load.');return r.json();});
   if(this.disposed)return;
@@ -70,13 +75,24 @@ export class TrackedFilmCompositor {
    });
   }));
   const loadMovie=async asset=>{const v=document.createElement('video');this.videos.push(v);v.crossOrigin='anonymous';v.playsInline=true;v.defaultMuted=true;v.muted=true;v.preload='auto';await new Promise((resolve,reject)=>{v.onloadeddata=resolve;v.onerror=()=>reject(Error('The invitation film could not load.'));v.src=resolveAsset(asset.path);v.load();});return v;};
-  if(!externalBackground)[this.video,this.restoration]=await Promise.all([loadMovie(master.assets.background),loadMovie(master.assets.restoration)]);
+  const personal=Object.keys(photos).length>0;
+  if(personal&&(!master.assets.personal||!master.assets.portraits))throw Error('The personalised film has no portrait pass.');
+  if(!externalBackground)[this.video,this.restoration,this.personal]=await Promise.all([
+   loadMovie(master.assets.background),loadMovie(master.assets.restoration),personal?loadMovie(master.assets.personal):null
+  ]);
   if(this.disposed){this.disposeMedia();return;}
   this.renderer=new THREE.WebGLRenderer({canvas:this.target,alpha:false,antialias:true,preserveDrawingBuffer:true});this.renderer.setSize(W,H,false);this.renderer.setPixelRatio(1);this.renderer.outputColorSpace=THREE.SRGBColorSpace;
   this.scene=new THREE.Scene();this.camera=new THREE.OrthographicCamera(0,W,0,H,-10,10);this.camera.position.z=1;
   this.baseTexture=externalBackground?new THREE.Texture():new THREE.VideoTexture(this.video);this.baseTexture.colorSpace=THREE.SRGBColorSpace;this.packedTexture=externalBackground?new THREE.Texture():new THREE.VideoTexture(this.restoration);
   for(const t of [this.baseTexture,this.packedTexture]){t.minFilter=THREE.LinearFilter;t.magFilter=THREE.LinearFilter;t.generateMipmaps=false;}
   this.base=this.makeMesh(new THREE.MeshBasicMaterial({map:this.baseTexture,depthTest:false,depthWrite:false}),0);this.place(this.base,square.map(([x,y])=>[x*W,y*H]));
+  if(personal){
+   const plates=this.personalTexture=externalBackground?new THREE.Texture():new THREE.VideoTexture(this.personal);
+   plates.minFilter=plates.magFilter=THREE.LinearFilter;plates.generateMipmaps=false;
+   this.portraits=await loadTrackedPortraits({master,definition:trackedFilm(master.id).definition,photos,resolveAsset,image,plates});
+   if(this.disposed){this.portraits.dispose();return;}
+   this.scene.add(...this.portraits.meshes);
+  }
   this.loaded=true;this.setContent(content);return this;
  }
  makeMesh(material,order){const geometry=new THREE.PlaneGeometry(1,1,12,12);geometry.setAttribute('restoreUv',new THREE.BufferAttribute(new Float32Array(geometry.attributes.position.count*2),2));const mesh=new THREE.Mesh(geometry,material);mesh.renderOrder=order;mesh.frustumCulled=false;this.meshes.push(mesh);this.scene.add(mesh);return mesh;}
@@ -100,7 +116,7 @@ export class TrackedFilmCompositor {
    const style=treatment?.fields?.[field.binding];let trialTexture;
    if(style||ornament){trialTexture=new THREE.CanvasTexture(ornament?ornamentLettering(s,treatment.ornament):treatedLettering(s,field,value,this.data.reference[field.binding]||'',style));trialTexture.minFilter=THREE.LinearFilter;trialTexture.generateMipmaps=false;}
    const restore=this.makeMesh(new THREE.ShaderMaterial({uniforms:{packed:{value:this.packedTexture},focus:{value:1},clipLeft:{value:-1000},clipRight:{value:2000},restoreWarp:{value:0}},vertexShader:vertex,fragmentShader:restoreFragment,transparent:true,depthTest:false,depthWrite:false,side:THREE.DoubleSide}),1);
-   const text=this.makeMesh(new THREE.ShaderMaterial({defines:kinetic?{KINETIC_INK:1}:areaInk?{AREA_INK:1}:{},uniforms:{defocus:{value:0},packed:{value:this.packedTexture},lettering:{value:texture},focus:{value:1},maskStrength:{value:1},clipLeft:{value:-1000},clipRight:{value:2000},edge:{value:1},feather:{value:.01}},vertexShader:vertex,fragmentShader:ink?inkFragment:textFragment,transparent:true,depthTest:false,depthWrite:false,side:THREE.DoubleSide}),2);
+   const text=this.makeMesh(new THREE.ShaderMaterial({defines:kinetic?{KINETIC_INK:1}:areaInk?{AREA_INK:1}:{},uniforms:{personalLayer:{value:false},defocus:{value:0},packed:{value:this.packedTexture},lettering:{value:texture},focus:{value:1},maskStrength:{value:1},clipLeft:{value:-1000},clipRight:{value:2000},edge:{value:1},feather:{value:.01}},vertexShader:vertex,fragmentShader:ink?inkFragment:textFragment,transparent:true,depthTest:false,depthWrite:false,side:THREE.DoubleSide}),2);
    this.layers.push({scene:s,field,kinetic,bounds:ink?.bounds,restore,text,texture,trialTexture,unchanged,ornament});
   }
  }
@@ -129,14 +145,25 @@ export class TrackedFilmCompositor {
   if(field.curve){const curved=canvas(w,h),pen=curved.getContext('2d');for(let x=0;x<w;x++){const offset=field.curve*(1-Math.pow((x-field.center[0])/(field.width/2),2));pen.drawImage(c,x,0,1,h,x,offset,1,h);}return curved;}
   return c;
  }
- async render(frame,{live=false,backgroundUrl,maskUrl}={}){
+ async render(frame,{live=false,backgroundUrl,maskUrl,personalUrl}={}){
   if(this.disposed||!this.loaded)return;frame=Math.max(0,Math.min(this.master.output.frames-1,Math.floor(frame)));const time=frame/this.master.output.fps;
-  if(this.externalBackground){if(!backgroundUrl||!maskUrl)throw Error('A source frame and restoration frame are required.');[this.baseTexture.image,this.packedTexture.image]=await Promise.all([image(backgroundUrl),image(maskUrl)]);}
-  else if(!live||!this.playing)await Promise.all(this.videos.map(v=>seek(v,time)));else if(Math.abs(this.restoration.currentTime-this.video.currentTime)>.06)await seek(this.restoration,this.video.currentTime);
+  if(this.externalBackground){
+   if(!backgroundUrl||!maskUrl||this.portraits&&!personalUrl)throw Error('A required source frame is missing.');
+   const [base,mask,personal]=await Promise.all([image(backgroundUrl),image(maskUrl),this.portraits?image(personalUrl):null]);
+   this.baseTexture.image=base;this.packedTexture.image=mask;
+   if(personal)this.personalTexture.image=personal;
+  }else if(!live||!this.playing)await Promise.all(this.videos.map(v=>seek(v,time)));
+  else await Promise.all(this.videos.filter(v=>v!==this.video&&Math.abs(v.currentTime-this.video.currentTime)>.06)
+   .map(v=>seek(v,this.video.currentTime)));
+  if(this.disposed)return;
   // A live video's wall clock can be a frame ahead of the decoded picture.
   // Use its presented timestamp even if React or the matte seek ran late.
   if(live&&this.playing&&this.presentedFrame!=null)frame=this.presentedFrame;
-  this.baseTexture.needsUpdate=true;this.packedTexture.needsUpdate=true;
+  const custom=this.portraits?.show(frame)??false;
+  this.base.visible=!custom;
+  if(custom)this.personalTexture.needsUpdate=true;
+  else this.baseTexture.needsUpdate=true;
+  this.packedTexture.needsUpdate=true;
   for(const l of this.layers){
    if(l.kinetic){
     const line=l.kinetic.update(frame,project);
@@ -144,6 +171,7 @@ export class TrackedFilmCompositor {
     l.text.visible=!!line;
     if(line){
      if(line.changed)l.texture.needsUpdate=true;
+     l.text.material.uniforms.personalLayer.value=custom;
      l.text.material.uniforms.focus.value=line.opacity;
      l.text.material.uniforms.defocus.value=line.blur;
      this.place(l.text,line.corners);
@@ -193,5 +221,5 @@ export class TrackedFilmCompositor {
   this.frameWatch=undefined;this.presentedFrame=undefined;
  }
  disposeMedia(){this.stopFrameWatch();for(const v of this.videos){v.pause();v.removeAttribute('src');v.load();}}
- dispose(){this.disposed=true;this.playing=false;this.disposeMedia();for(const m of this.meshes){m.geometry.dispose();m.material.dispose();}for(const l of this.layers||[]){l.texture.dispose();l.trialTexture?.dispose();}this.baseTexture?.dispose();this.packedTexture?.dispose();for(const f of this.fonts)document.fonts.delete(f);this.renderer?.dispose();}
+ dispose(){this.disposed=true;this.playing=false;this.disposeMedia();for(const m of this.meshes){m.geometry.dispose();m.material.dispose();}for(const l of this.layers||[]){l.texture.dispose();l.trialTexture?.dispose();}this.baseTexture?.dispose();this.packedTexture?.dispose();this.personalTexture?.dispose();this.portraits?.dispose();for(const f of this.fonts)document.fonts.delete(f);this.renderer?.dispose();}
 }

@@ -4,6 +4,7 @@ import {chromium} from 'playwright-core';
 import {trackedFilmEdits} from './fixtures/tracked-film-edits.mjs';
 import {TRACKED_FILMS} from '../shared/tracked-films.mjs';
 import {loadVideoMaster} from '../server/video-personalise.mjs';
+import {videoQuote} from '../shared/video-pricing.mjs';
 
 if(process.env.FMI_TEST_TEMPLATE)assert.ok(TRACKED_FILMS.some(({definition})=>definition.id===process.env.FMI_TEST_TEMPLATE),'Unknown test template');
 const browser=await chromium.launch({executablePath:process.env.VIDEO_CHROMIUM_PATH||undefined,
@@ -46,6 +47,21 @@ try{
    assert.deepEqual(errors,[]);
    console.log(definition.name,step.id,hold);
    await page.getByRole('button',{name:'Next',exact:true}).last().click();
+  }
+  if(definition.form.steps.some(s=>s.id==='characters'&&s.offerOnNext)){
+   const options=page.getByRole('group',{name:'Personalise with your photos'});
+   await options.waitFor();
+   const plans=['original','diy','oneclick'];
+   assert.deepEqual(await options.locator('.vp-plan-price strong').allTextContents(),
+    plans.map(plan=>'₹'+(videoQuote(definition.id,Date.now(),plan).totalPaise/100).toLocaleString('en-IN')));
+   for(const plan of ['diy','oneclick','original']){
+    const radio=options.locator('input[value="'+plan+'"]');
+    await radio.check();
+    assert(await radio.isChecked());
+    if(plan!=='original')await page.getByRole('button',{name:'Sign in to add images',exact:true}).waitFor();
+   }
+   console.log(definition.name,'photo plans',await options.locator('.vp-plan-fee').allTextContents());
+   await page.getByRole('button',{name:'Continue with original photos',exact:true}).click();
   }
   await checkReview();
   await page.reload();

@@ -77,7 +77,7 @@ test('HTTP boundaries hide new designs while preserving existing work and operat
    assert.equal(jaya.name,'Wedding-Jaya Mangalam');
    assert.equal(jaya.previewOnly,undefined);
    assert.equal(jaya.embeddedMusic,true);
-   assert.equal(jaya.hasPhotoOptions,false);
+   assert.equal(jaya.hasPhotoOptions,true);
    assert.equal(temple.hasPhotoOptions,false);
    assert.equal(jaya.amount,58882);
    assert.equal(jaya.duration,31.2);
@@ -85,7 +85,7 @@ test('HTTP boundaries hide new designs while preserving existing work and operat
    const config=await request(videoHandler,'/?template='+jaya.id);
    assert.equal(config.status,200);
    assert.equal(config.body.ready,true);
-   assert.deepEqual(config.body.form.steps.map(step=>step.id),['cover','bride','groom','ceremony','venue','lunch','close','review']);
+   assert.deepEqual(config.body.form.steps.map(step=>step.id),['cover','bride','groom','ceremony','venue','lunch','close','characters','review']);
    assert.equal((await request(videoHandler,'/?template=under-the-orange-tree-v1')).status,200);
    for(const id of Object.keys(VIDEO_SAMPLES)){
     assert.equal(r.body.templates.find(row=>row.id===id).previewOnly,true);

@@ -88,7 +88,7 @@ for(const {definition,format,current,revisions,staged} of TRACKED_FILMS){
    }
    for(const a of Object.values(master.assets))assert.equal(createHash('sha256').update(await read(a.path)).digest('hex'),a.sha256);
   }
-  assert.throws(()=>normalizeVideoContent({...defaults,photos:{couple:{}}},{templateId:id}),/original characters/);
+  assert.throws(()=>normalizeVideoContent({...defaults,photos:{unknown:{}}},{templateId:id}),definition.photoSlots.length?/editable photo scene/:/original characters/);
   if(staged){
    const config=await videoConfig({VIDEO_PERSONALISE_ENABLED:'1'},id,{tracks:[],assignments:[]});
    assert.equal(config.ready,false);assert.equal(isPublicVideo(id),false);

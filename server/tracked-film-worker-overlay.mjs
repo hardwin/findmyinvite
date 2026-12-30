@@ -6,9 +6,9 @@ const SANDBOX_ROOT='/vercel/sandbox/';
 const CHUNK_BYTES=4*1048576;
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 
-// The base snapshot provides render-personalized-video, video-personalise and
-// native packages. Ship the full shared graph for both entry points, including
-// newer catalogue designs. Literal URLs keep every file in the API bundle.
+// The base snapshot provides video-personalise and the native packages. Stage
+// the media handoff and local HTTP server with the renderer so even an older
+// snapshot can supply approved portraits. Literal URLs keep code in the API bundle.
 const codeReaders={
  'shared/video-personalization.mjs':()=>readFile(new URL('../shared/video-personalization.mjs',import.meta.url)),
  'shared/template-forms.mjs':()=>readFile(new URL('../shared/template-forms.mjs',import.meta.url)),
@@ -32,6 +32,8 @@ const codeReaders={
  'shared/video-master-version.mjs':()=>readFile(new URL('../shared/video-master-version.mjs',import.meta.url)),
  'shared/studio-couple-layer.mjs':()=>readFile(new URL('../shared/studio-couple-layer.mjs',import.meta.url)),
  'shared/video-render-limits.mjs':()=>readFile(new URL('../shared/video-render-limits.mjs',import.meta.url)),
+ 'scripts/video-personalise-worker.mjs':()=>readFile(new URL('../scripts/video-personalise-worker.mjs',import.meta.url)),
+ 'scripts/render-personalized-video.mjs':()=>readFile(new URL('../scripts/render-personalized-video.mjs',import.meta.url)),
  'scripts/render-tracked-video.mjs':()=>readFile(new URL('../scripts/render-tracked-video.mjs',import.meta.url))
 };
 export const TRACKED_FILM_OVERLAY_CODE=Object.keys(codeReaders).map(sandbox=>({sandbox}));
@@ -40,9 +42,21 @@ export const TRACKED_FILM_OVERLAY_BROWSER=[
  {sandbox:'dist/tracked-film-render.js',path:'/assets/video-workers/tracked-film/render.js'}
 ];
 export function trackedFilmNeedsOverlay(master){return !!master&&master.rendererVersion==='tracked-film-v1'&&master.id!=='wedding-bells-v1'&&!!trackedFilm(master.id);}
-export function trackedFilmOverlayAssets(master){
+export function trackedFilmOverlayAssets(master,{personal=!!master?.assets?.personal}={}){
  if(!trackedFilmNeedsOverlay(master))return [];
- return [...Object.values(master.assets).map(a=>({sandbox:'public'+a.path,path:a.path,sha256:a.sha256})),...TRACKED_FILM_OVERLAY_BROWSER];
+ const files=Object.entries(master.assets)
+  .filter(([key])=>personal||!['personal','portraits'].includes(key))
+  .map(([,a])=>({sandbox:'public'+a.path,path:a.path,sha256:a.sha256}));
+ // A dissolving pair of portraits may mix an edited and an original scene.
+ // Only studio artwork belongs here. Customer cutouts stay in private storage.
+ if(personal){
+  for(const slot of trackedFilm(master.id).definition.photoSlots){
+   const path=slot.reference;
+   if(!/^\/assets\/video-scenes\/[\w-]+\/assets\/ref-[\w-]+\.(?:png|webp)$/.test(path))throw Error('Invalid portrait reference.');
+   files.push({sandbox:'public'+path,path});
+  }
+ }
+ return [...files,...TRACKED_FILM_OVERLAY_BROWSER];
 }
 export function trackedFilmAssetOrigin(env=process.env){
  const prod=env.VERCEL_PROJECT_PRODUCTION_URL?'https://'+env.VERCEL_PROJECT_PRODUCTION_URL:'https://findmyinvite.com';
@@ -108,7 +122,8 @@ export async function stageTrackedFilmWorker(box,job,{env=process.env,fetchImpl=
  written.push(...code.map(f=>f.path));
  const origin=trackedFilmAssetOrigin(env);
  const small=[];let smallBytes=0;
- for(const spec of trackedFilmOverlayAssets(job.master)){
+ const personal=Object.keys(job.content?.photos||{}).length>0;
+ for(const spec of trackedFilmOverlayAssets(job.master,{personal})){
   const file=await fetchAsset(origin,spec,fetchImpl);
   written.push(file.path);
   if(file.content.length>CHUNK_BYTES){

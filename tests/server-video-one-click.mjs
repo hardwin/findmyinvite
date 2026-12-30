@@ -5,6 +5,7 @@ import {readFile} from 'node:fs/promises';
 import sharp from 'sharp';
 import {videoDefinition} from '../shared/video-personalization.mjs';
 import {VIDEO_CATALOG} from '../shared/video-catalog.mjs';
+import {TRACKED_FILMS} from '../shared/tracked-films.mjs';
 import {uploadScenes,sceneRoles,uploadReference} from '../shared/scene-uploads.mjs';
 import {oneClickService} from '../server/video-one-click.mjs';
 import {ONE_CLICK_REVISION} from '../server/video-scene-identities.mjs';
@@ -134,7 +135,7 @@ test('throttled scenes stay queued without spending a generation attempt and exi
 
 
 test('every editable template uses the same isolated role sheets, scene-specific directions and compact review previews',async()=>{
- const definitions=[...VIDEO_CATALOG,videoDefinition('temple-v1'),videoDefinition('kerala-christian-v1')];
+ const definitions=[...VIDEO_CATALOG,...TRACKED_FILMS.map(f=>f.definition),videoDefinition('temple-v1'),videoDefinition('kerala-christian-v1')];
  assert.equal(uploadScenes(videoDefinition('film-oonjal-v1',3)).length,0);
  for(const definition of definitions){
   const slots=uploadScenes(definition);

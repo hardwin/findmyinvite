@@ -48,6 +48,16 @@
       "path": "/assets/video-masters/wedding-jaya-mangalam-v1/NotoSerifMalayalam.woff2",
       "kind": "font",
       "sha256": "201c4862d1edbd73d32afb94ca57ce5a67ad5729f3408bc6b9d5f608505a5375"
+    },
+    "personal": {
+      "path": "/assets/video-masters/wedding-jaya-mangalam-v1/personal-v1.mp4",
+      "kind": "video",
+      "sha256": "40b16051c5a8b6c69a1dab2b0df00483e68b4a722d953af989ce515e50724a30"
+    },
+    "portraits": {
+      "path": "/assets/video-masters/wedding-jaya-mangalam-v1/portraits-v1.json",
+      "kind": "data",
+      "sha256": "178bc354df9f7735e2aa27f8f50daa741ee913cf586053a8c3bd0b20672d2f7f"
     }
   },
   "scenes": [
@@ -126,7 +136,7 @@
     "approvedAt": "2026-12-30T10:42:41.000Z",
     "approval": "Owner locked V27 and requested publication as Wedding-Jaya Mangalam.",
     "knownLimitations": [
-      "The design keeps the original couple and wardrobe. Only text is personalized.",
+      "The original film is included. Optional portrait changes cover the opening couple, bride, groom and closing couple.",
       "The audio is the approved sound effects mix.",
       "Both proofs use the tracked-film cloud worker code in a Cloud build environment. No paid checkout was performed.",
       "Physical device playback has not been tested."

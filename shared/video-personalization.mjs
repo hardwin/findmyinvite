@@ -57,13 +57,20 @@ export function normalizeVideoContent(input,{complete=false,templateId=VIDEO_ID,
   out[question.path]=v.trim().normalize('NFC');
  }
  out.photos={};
- if(definition.rendererVersion==='tracked-film-v1'&&Object.keys(input.photos||{}).length)throw Error(definition.name+' currently preserves the original characters.');
+ const tracked=definition.rendererVersion==='tracked-film-v1';
+ const slots=definition.photoSlots??(tracked?[]:PHOTO_SLOTS.map(slot=>({slot})));
+ if(tracked&&input.photos!=null){
+  if(typeof input.photos!=='object'||Array.isArray(input.photos))throw Error('Check the scene photos.');
+  const requested=Object.entries(input.photos);
+  if(requested.length&&!slots.length)throw Error(definition.name+' currently preserves the original characters.');
+  if(requested.some(([key,p])=>!p||!slots.some(s=>s.slot===key&&s.authoredLayer)))throw Error('Choose an editable photo scene.');
+ }
  const catalog=catalogVideo(templateId),characterSet=!!definition.characterProfile;
  // Character layers come from reviewed legacy sets or transparent scene uploads.
  const modes=characterSet?['prepared','cutout']:catalog?['frame','cutout']:['cutout','frame','prepared'];
- for(const {slot,authoredLayer} of catalog?definition.photoSlots:PHOTO_SLOTS.map(slot=>({slot}))){
+ for(const {slot,authoredLayer} of slots){
   const p=input.photos?.[slot];if(!p)continue;
-  if(!/^[a-f0-9-]{36}$/.test(p.id||'')||!modes.includes(p.mode)||(authoredLayer&&p.mode!=='cutout')||p.confirmed!==true)throw Error('Confirm the '+slot+' photo presentation.');
+  if(typeof p.id!=='string'||!/^[a-f0-9-]{36}$/.test(p.id)||!modes.includes(p.mode)||(authoredLayer&&p.mode!=='cutout')||p.confirmed!==true)throw Error('Confirm the '+slot+' photo presentation.');
   out.photos[slot]={id:p.id,mode:p.mode,confirmed:true};
  }
  // One approved set covers every scene; otherwise the original illustrations remain.

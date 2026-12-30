@@ -33,7 +33,8 @@ export const PHOTO_FEES=Object.freeze({original:0,diy:9900,oneclick:29900});
 export function photoFee(templateId,plan){
  if(!Object.hasOwn(PHOTO_FEES,plan))throw Error('Unknown photo option.');
  if(templateId===LOTUS_ID&&plan!=='original')return 9900;
- return catalogVideo(templateId)?.photoFees?.[plan]??PHOTO_FEES[plan];
+ const definition=trackedFilm(templateId)?.definition??catalogVideo(templateId);
+ return definition?.photoFees?.[plan]??PHOTO_FEES[plan];
 }
 export function videoQuote(templateId, now = Date.now(),plan='original'){
  if(!Object.hasOwn(PHOTO_FEES,plan))throw Error('Unknown photo option.');

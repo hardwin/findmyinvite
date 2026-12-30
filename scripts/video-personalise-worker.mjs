@@ -17,7 +17,20 @@ async function update(patch){
 const temp=await mkdtemp(join(tmpdir(),'fmi-media-'));
 try{
  await update({status:'running',progress:1});const photos={};let audioFile;
- for(const media of job.media){const cutout=media.mode==='cutout',bytes=await store.bytes(cutout?media.cutoutKey:media.key);if(hash(bytes)!==(cutout?media.cutoutSha256:media.sha256))throw Error('Media checksum mismatch.');const file=join(temp,media.id+(cutout?'.png':media.kind==='audio'?'.audio':'.image'));await writeFile(file,bytes);if(media.slot)photos[media.slot]={file,mode:media.mode};else audioFile=file;}
+ for(const media of job.media){
+  const cutout=media.mode==='cutout';
+  if(job.master.rendererVersion==='tracked-film-v1'&&media.kind==='image'){
+   const {slot,sceneUpload}=media,choice=job.content.photos?.[slot];
+   if(!cutout||choice?.id!==media.id||choice?.mode!=='cutout'||choice?.confirmed!==true||Object.hasOwn(photos,slot)||
+      media.owner!==job.owner||media.invitationId!==job.invitationId||sceneUpload?.templateId!==job.master.id||
+      sceneUpload?.masterVersion!==job.master.version||sceneUpload?.slot!==slot)throw Error('Invalid approved scene image.');
+  }
+  const bytes=await store.bytes(cutout?media.cutoutKey:media.key);
+  if(hash(bytes)!==(cutout?media.cutoutSha256:media.sha256))throw Error('Media checksum mismatch.');
+  const file=join(temp,media.id+(cutout?'.png':media.kind==='audio'?'.audio':'.image'));
+  await writeFile(file,bytes);
+  if(media.slot)photos[media.slot]={file,mode:media.mode,id:media.id};else audioFile=file;
+ }
  const output=join(temp,'invitation.mp4');let lastProgress=-1;
  // Owner-scoped private scene-chunk reuse exists only for the layered 2D profile.
  const cache=job.master.renderProfile==='layered-2d-v1'?{owner:job.owner,store,worker:true}:undefined;

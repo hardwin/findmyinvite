@@ -27,6 +27,16 @@ async function validateCharacterSet(owner,invitationId,photos,{templateId,draft,
  if(selected.length!==profile.poses.length||profile.poses.some(pose=>{const p=photos[pose.slot];return p?.mode!=='prepared'||!p.id||assets.find(a=>a.asset==='pose:'+pose.slot)?.output_media_id!==p.id;}))throw new HttpError(409,'Your characters changed. Review and approve the latest set before exporting.');
 }
 export async function validatePreparedCharacters(owner,invitationId,photos,query=db,{templateId,draft}={}){
+ // Authored portrait layers must come from the reviewed scene workflow.
+ // A draft created before portraits were offered can still render its original art.
+ if(templateId&&(Object.keys(photos||{}).length||draft?.payload?.personalPhotosEnabled)){
+  const scenes=videoDefinition(templateId)?.photoSlots;
+  if(scenes?.some(s=>s.authoredLayer)&&
+     (draft?.payload?.photoWorkflow!==SCENE_UPLOAD_WORKFLOW||!draft.payload.personalPhotosEnabled||
+      scenes.some(({slot})=>draft.payload.pending?.[slot])||
+      Object.keys(photos||{}).some(slot=>!scenes.some(s=>s.slot===slot))))
+   throw new HttpError(409,'Review and confirm each scene image first.');
+ }
  if(draft?.payload?.photoWorkflow===SCENE_UPLOAD_WORKFLOW){
   const payload=draft.payload,definition=videoDefinition(templateId,isVersionedVideo(templateId)?videoDraftVersion(templateId,payload):undefined);
   if(payload.personalPhotosEnabled){

@@ -41,8 +41,15 @@ export function videoService({store=videoStore(),env=process.env,now=()=>Date.no
   let master=await masterLoader(templateId,masterVersion);requireVideoRelease(master,env);let content;try{content=normalizeVideoContent(input,{complete:true,templateId:master.id,masterVersion:master.version,sceneChecks});}catch(e){throw new HttpError(400,e.message);}try{master=await prepareSceneMaster(master,content);}catch(e){throw new HttpError(400,e.message);}const refs=[];
   // Character-profile designs bind generated layers to one owner-scoped character set.
   const {characterProfile:profile,photoSlots=[]}=videoDefinition(master.id,master.version);
+  if(master.rendererVersion==='tracked-film-v1'&&Object.keys(content.photos).length){
+   if(!invitationId||!master.assets.personal||!master.assets.portraits||
+      photoSlots.some(({slot})=>sceneChecks?.[slot]!== (content.photos[slot]?.id??'studio')))
+    throw new HttpError(409,'Review and confirm each scene image first.');
+  }
   for(const [slot,p] of Object.entries(content.photos)){const m=await media(owner,p.id);if(m.kind!=='image'||m.status!=='ready'||p.mode==='cutout'&&!m.cutoutKey||p.mode==='prepared'&&((profile?m.characterProfile!==profile.id||m.characterMasterVersion!==master.version||!/^[a-f0-9-]{36}$/.test(m.characterSetId||''):!m.characterJobId)||m.characterSlot!==slot||m.invitationId!==invitationId))throw new HttpError(400,'Prepare and confirm the '+slot+' photo.');refs.push({...m,slot,mode:p.mode});}
   if(refs.some(r=>r.mode==='cutout'&&(profile||r.sceneUpload||photoSlots.some(s=>s.slot===r.slot&&s.authoredLayer))&&(r.invitationId!==invitationId||r.sceneUpload?.slot!==r.slot||r.sceneUpload?.templateId!==master.id||r.sceneUpload?.masterVersion!==master.version)))throw new HttpError(409,'Choose the saved upload for this scene.');
+  if(master.rendererVersion==='tracked-film-v1'&&refs.some(r=>r.id!==content.photos[r.slot].id||r.mode!=='cutout'||!r.sceneUpload||!/^[a-f0-9]{64}$/.test(r.cutoutSha256||'')))
+   throw new HttpError(409,'The scene image is not ready. Review the saved upload.');
   if(profile&&new Set(refs.filter(r=>r.mode==='prepared').map(r=>r.characterSetId)).size>1)throw new HttpError(409,'Use every character from one approved set.');
   const studioPair=sceneChecks?.couple==='studio'&&!content.photos.couple&&(content.photos.groom||content.photos.bride)&&studioCoupleLayer(master.id,master);
   if(studioPair)refs.push(await pinDefaultCharacter('couple',studioPair,store));
