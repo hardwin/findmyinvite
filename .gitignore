@@ -45,3 +45,7 @@ work/release-compare/
 /template_lab/
 /work/*
 !/work/assembly-inbox/
+
+# Keep private render sources in the provisioned workers.
+/private/video-workers/*/source/
+/public/assets/video-scenes/*/master/

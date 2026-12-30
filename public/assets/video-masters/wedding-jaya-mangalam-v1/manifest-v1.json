@@ -115,11 +115,14 @@
     }
   ],
   "release": {
-    "approved": false,
-    "status": "in-review",
+    "approved": true,
+    "status": "owner-approved-public-trial",
     "rendererVersion": "tracked-film-v1",
-    "cloudVerified": false,
-    "proofs": {},
+    "cloudVerified": true,
+    "proofs": {
+      "default": "6ef502893258439fdc122998e2bfb0a18d992464b04eaa928b7d96e18eeeed1f",
+      "personalized": "03681a51ee75fb29262f3a53ebcf54a041f1240df5ae068d6fe6866235eebc6f"
+    },
     "approvedAt": "2026-12-30T10:42:41.000Z",
     "approval": "Owner locked V27 and requested publication as Wedding-Jaya Mangalam.",
     "knownLimitations": [
