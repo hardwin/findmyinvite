@@ -5,6 +5,7 @@ import {list} from './owner/store.mjs';
 import {canonicalMusicId,oonjalRecordingId} from '../shared/music-selection.mjs';
 import {ANBIL_AVAN_ID,ANBIL_AVAN_MUSIC} from '../shared/anbil-avan-video.mjs';
 import {LOTUS_ID,LOTUS_MUSIC} from '../shared/lotus-courtyard-video.mjs';
+import {JAYA_MANGALAM_ID,JAYA_MANGALAM_MUSIC} from '../shared/wedding-jaya-mangalam-video.mjs';
 import {trackedFilm} from '../shared/tracked-films.mjs';
 import {hash} from './video-personalise-store.mjs';
 import {HttpError} from './core.mjs';
@@ -22,6 +23,10 @@ export function videoDefaultMusic(id,catalog,masterVersion){
  const locked=trackedFilm(id)?.definition.lockedMusic;
  if(locked)return {...locked};
  const assignment=catalog.assignments.find(a=>a.id===id);
+ if(id===JAYA_MANGALAM_ID){
+  const assigned=assignment?.trackId,track=assigned&&catalog.tracks.find(t=>t.id===assigned);
+  return track?{mode:'library',id:track.id}:{...JAYA_MANGALAM_MUSIC};
+ }
  const trackId=assignment?assignment.trackId:id==='wedding-bells-v1'?'wedding-bells-original':id==='film-were-next-v1'?'were-next-original':undefined;
  const track=catalog.tracks.find(t=>t.id===trackId);
  return track?{mode:'library',id:track.id}:{mode:'none'};

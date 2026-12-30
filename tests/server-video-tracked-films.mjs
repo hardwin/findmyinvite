@@ -13,9 +13,9 @@ import {loadVideoMaster,videoConfig} from '../server/video-personalise.mjs';
 import {videoDefaultMusic} from '../server/video-music.mjs';
 import {videoPrice} from '../server/video-payments.mjs';
 import {isPublicVideo} from '../shared/video-visibility.mjs';
-import {usesOriginalOrangeTreeAudio,usesOriginalTempleFilmAudio,usesOriginalTrackedAudio} from '../shared/music-selection.mjs';
+import {usesOriginalOrangeTreeAudio,usesOriginalTempleFilmAudio,usesOriginalTrackedAudio,usesOriginalJayaMangalamAudio} from '../shared/music-selection.mjs';
 import {catalogPreviewPlayback} from '../shared/catalog-preview-playback.mjs';
-import {jayaMangalamDefinition,jayaMangalamText} from '../shared/wedding-jaya-mangalam-video.mjs';
+import {jayaMangalamDefinition,jayaMangalamText,JAYA_MANGALAM_ID,JAYA_MANGALAM_MUSIC,JAYA_MANGALAM_MUSIC_ID} from '../shared/wedding-jaya-mangalam-video.mjs';
 import {orangeTreeDefinition,orangeTreeText,ORANGE_TREE_ID,ORANGE_TREE_MUSIC,ORANGE_TREE_MUSIC_ID} from '../shared/under-the-orange-tree-video.mjs';
 import {templeFilmDefinition,templeFilmText,TEMPLE_FILM_ID,TEMPLE_FILM_MUSIC,TEMPLE_FILM_MUSIC_ID} from '../shared/temple-film-video.mjs';
 import {trackedFilmNeedsOverlay,trackedFilmOverlayAssets,TRACKED_FILM_OVERLAY_CODE,TRACKED_FILM_OVERLAY_BROWSER,stageTrackedFilmWorker,trackedFilmAssetOrigin} from '../server/tracked-film-worker-overlay.mjs';
@@ -288,6 +288,30 @@ test('Temple shares Christmas pricing, locks its original soundtrack, and stages
  assert.equal(formatted.receptionTime,'7:45 p.m. onwards');
 });
 
+test('Wedding-Jaya Mangalam uses the CMS soundtrack, with original SFX as fallback',async()=>{
+ const id=JAYA_MANGALAM_ID,original={id:JAYA_MANGALAM_MUSIC_ID},assigned={id:'heartwarming'};
+ assert.equal(jayaMangalamDefinition.lockedMusic,undefined);
+ assert.equal(jayaMangalamDefinition.form.steps.some(s=>s.id==='music'),false);
+ assert.deepEqual(videoDefaultMusic(id,{tracks:[],assignments:[]}),JAYA_MANGALAM_MUSIC);
+ assert.deepEqual(videoDefaultMusic(id,{tracks:[original,assigned],assignments:[]}),JAYA_MANGALAM_MUSIC);
+ assert.deepEqual(videoDefaultMusic(id,{tracks:[original,assigned],assignments:[{id,trackId:'heartwarming'}]}),{mode:'library',id:'heartwarming'});
+ assert.deepEqual(videoDefaultMusic(id,{tracks:[original],assignments:[{id,trackId:'missing-track'}]}),JAYA_MANGALAM_MUSIC);
+ const config=await videoConfig({VIDEO_PERSONALISE_ENABLED:'1'},id,{tracks:[original,assigned],assignments:[{id,trackId:'heartwarming'}]});
+ assert.deepEqual(config.defaults.music,{mode:'library',id:'heartwarming'});
+ const content=normalizeVideoContent({...jayaMangalamDefinition.example,music:{mode:'library',id:'heartwarming'}},{templateId:id,complete:true});
+ assert.deepEqual(content.music,{mode:'library',id:'heartwarming'});
+ const fallback=normalizeVideoContent(jayaMangalamDefinition.example,{templateId:id,complete:true});
+ assert.deepEqual(fallback.music,JAYA_MANGALAM_MUSIC);
+ const master=await loadVideoMaster(id);
+ assert.equal(usesOriginalJayaMangalamAudio(master,fallback.music),true);
+ assert.equal(usesOriginalTrackedAudio(master,fallback.music),true);
+ assert.equal(usesOriginalJayaMangalamAudio(master,content.music),false);
+ assert.equal(usesOriginalTrackedAudio(master,content.music),false);
+ assert.deepEqual(catalogPreviewPlayback(id,master.catalog.preview,content.music),{preview:master.catalog.preview,embeddedMusic:false,mutePreviewAudio:true});
+ assert.equal(createHash('sha256').update(await read(MUSIC[JAYA_MANGALAM_MUSIC_ID].path)).digest('hex'),master.assets.audio.sha256);
+ assert.doesNotMatch(MUSIC[JAYA_MANGALAM_MUSIC_ID].credit,/trimmed|faded/i);
+ assert.equal(MUSIC[JAYA_MANGALAM_MUSIC_ID].label,jayaMangalamDefinition.musicLabel);
+});
 test('Wedding-Jaya Mangalam keeps personal answers blank and puts the date only on the last card',async()=>{
  const {id,form,defaults,example}=jayaMangalamDefinition;
  const fields=form.steps.flatMap(step=>step.questions.map(q=>q.path));

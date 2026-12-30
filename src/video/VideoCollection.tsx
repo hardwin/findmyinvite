@@ -25,6 +25,7 @@ export function VideoCard({entry,showDetails=true,preview=entry.preview,autoStar
  const progress=useRef({position:0,at:0}),playAttempt=useRef(0);
  const startupHold=useRef(false);
  const muted=usePreviewMuted(),audioRef=useRef<HTMLAudioElement>(null);
+ const muteFilmAudio=!!entry.mutePreviewAudio;
  const reportedPlayback=useRef(false),autoStarted=useRef(false);
  const attachVideo=useCallback((node:HTMLVideoElement|null)=>{
   const old=videoRef.current;videoRef.current=node;
@@ -78,7 +79,7 @@ export function VideoCard({entry,showDetails=true,preview=entry.preview,autoStar
    // Chromium needs an opening buffer on cellular. WebKit can keep its clock frozen after a zero rate.
    try{video.playbackRate=0;startupHold.current=true;}catch{/* Devices without zero-rate playback start normally. */}
   }else if(video.playbackRate===0)video.playbackRate=1;
-  video.muted=previewMuted();
+  video.muted=previewMuted()||muteFilmAudio;
   void video.play().catch((error:DOMException)=>{
    if(videoRef.current!==video||attempt!==playAttempt.current||error.name==='AbortError')return;
    if(error.name==='NotAllowedError'){setFeedback('paused');return;}
@@ -102,13 +103,13 @@ export function VideoCard({entry,showDetails=true,preview=entry.preview,autoStar
  }
  function toggleMusic(){
   const video=videoRef.current;if(!video)return;
-  const next=!muted;video.muted=next;if(!next&&video.volume===0)video.volume=1;setPreviewMuted(next);
+  const next=!muted;video.muted=next||muteFilmAudio;if(!next&&video.volume===0)video.volume=1;setPreviewMuted(next);
   const audio=audioRef.current;if(audio){if(next)audio.pause();else if(!video.paused){if(audio.error)audio.load();audio.dispatchEvent(new Event('fmi-audio-start'));}}
  }
  return <TemplatePreviewDialog name={entry.name} onExpand={startPreview}>{(expanded,expandControl)=><article className={'di-video-card'+(expanded?' di-expanded-card':'')} ref={box} style={{'--di-card-art':`url(${JSON.stringify(entry.poster)})`} as CSSProperties}>
   <div className="di-video-demo">
    <a href={templateDetailsPath(entry.id,'video')} aria-label={'Details: '+entry.name}><img src={entry.poster} srcSet={entry.posters?Object.entries(entry.posters).map(([width,url])=>url+' '+width+'w').join(','):undefined} sizes="(max-width:640px) 78vw, 25vw" width={720} height={1280} loading="lazy" decoding="async" onError={e=>{e.currentTarget.removeAttribute('srcset');if(e.currentTarget.getAttribute('src')!==entry.poster)e.currentTarget.src=entry.poster;}} alt={entry.name}/></a>
-   {activeSrc&&<video ref={attachVideo} src={activeSrc} poster={entry.poster} style={{opacity:ready?1:0}} onPlaying={playing} controls={expanded} muted={muted} onVolumeChange={e=>{const next=e.currentTarget.muted||e.currentTarget.volume===0;if(next!==previewMuted())setPreviewMuted(next);}} loop playsInline preload="auto" aria-label={entry.name+' preview'} onError={e=>{if(videoRef.current===e.currentTarget)playbackError();}}/>}
+   {activeSrc&&<video ref={attachVideo} src={activeSrc} poster={entry.poster} style={{opacity:ready?1:0}} onPlaying={playing} controls={expanded} muted={muted||muteFilmAudio} onVolumeChange={e=>{if(muteFilmAudio){e.currentTarget.muted=true;return;}const next=e.currentTarget.muted||e.currentTarget.volume===0;if(next!==previewMuted())setPreviewMuted(next);}} loop playsInline preload="auto" aria-label={entry.name+' preview'} onError={e=>{if(videoRef.current===e.currentTarget)playbackError();}}/>}
    {activeSrc&&entry.music&&!entry.embeddedMusic&&<CatalogSoundtrack entry={entry} videoRef={videoRef} audioRef={audioRef}/>}
    <span className="di-pin-kind"><Video size={14} aria-hidden="true"/>Video</span>
    <span className="di-video-duration" aria-label={'Duration '+duration}>{duration}</span>
