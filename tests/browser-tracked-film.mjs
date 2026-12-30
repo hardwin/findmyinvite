@@ -58,7 +58,10 @@ try{
     const radio=options.locator('input[value="'+plan+'"]');
     await radio.check();
     assert(await radio.isChecked());
-    if(plan!=='original')await page.getByRole('button',{name:'Sign in to add images',exact:true}).waitFor();
+    if(plan!=='original'){
+     const name=plan==='diy'?'Continue with ChatGPT':'Continue with AI personalisation';
+     await page.getByRole('button',{name,exact:true}).waitFor();
+    }
    }
    console.log(definition.name,'photo plans',await options.locator('.vp-plan-fee').allTextContents());
    await page.getByRole('button',{name:'Continue with original photos',exact:true}).click();
